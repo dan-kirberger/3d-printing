@@ -10,14 +10,14 @@ Status legend: `[ ]` planned · `[/]` in progress · `[x]` designed & verified
 ## In Progress
 
 - [/] **Living Room Remote & Keyboard Stand** — [models/remote_keyboard_stand.py](models/remote_keyboard_stand.py) · [Google Drive Mockups & Renders](https://drive.google.com/drive/folders/1lbW_Iv4tQT0oyhVg6sNOEBJGIo51wgxm)
-  - Option B layout: `10°` ergonomic backward lean, deep pockets, 4× `10.5 mm` corner rubber foot recesses.
-  - Upright individual slots for 3 remotes:
-    - Nvidia Shield 2019 ("Toblerone") remote — dedicated stepped-down slot with raised floor & deep front U-cutout
-    - LG OLED Magic Remote (`MR20GA`) & Marantz Cinema 50 (`RC049SR`) — two deep interchangeable slots
-  - Deep open-ended rear trough for the **Logitech K400 Plus** wireless keyboard (`70 mm` front capture, `100 mm` rear backrest).
-  - Right-side vertical sliding dovetail channel (`models/lib/dovetail.py` → `DOVETAIL_STD`, clear of the keyboard overhang) ready for a future modular slide-on controller dock (e.g., **Steam Controller** or **Xbox Elite Series 2**).
-  - Companion fit-test gauge: [models/remote_keyboard_stand_fit_test.py](models/remote_keyboard_stand_fit_test.py) (`4 mm` flat plate testing all 3 slots + `0.20` vs `0.25 mm` dovetail tabs).
-  - *Next step*: Test-fit printed gauge with Shield, LG MR20GA, Marantz Cinema 50, K400+, and dovetail tabs, then finalize clearances before printing the full stand.
+  - Option B v3 (`172.0 × 103.8 × 118.0 mm`, `~306 g` PLA): `10°` ergonomic backward lean, sleek `4.8 mm` sloped rear backrest with `45°` flared anti-tip heel, 4× `10.5 mm` corner rubber foot recesses.
+  - Fit-test verified upright slots for 3 remotes:
+    - Nvidia Shield 2019 ("Toblerone") — dedicated stepped-down slot (`44 × 32 mm`, `~2.55"` sunk depth) with raised floor & deep front U-cutout
+    - LG OLED Magic Remote (`MR20GA`) & Marantz Cinema 50 (`RC049SR`) — two deep interchangeable slots (`54 × 39 mm`, `~4.13"` sunk depth)
+  - Deep open-ended rear trough for the **Logitech K400 Plus** (`26.5 mm` wide, `~4.13"` front capture, `~4.47"` rear backrest).
+  - Right-side vertical sliding dovetail channel (`models/lib/dovetail.py` → `DOVETAIL_STD`, pull-test verified, clear of keyboard overhang) ready for a future modular slide-on controller dock (e.g., **Steam Controller** or **Xbox Elite Series 2**).
+  - Companion fit-test gauge: [models/remote_keyboard_stand_fit_test.py](models/remote_keyboard_stand_fit_test.py) (`4 mm` flat plate, verified on X2D).
+  - *Next step*: Printing v3 on the X2D; once verified in use, mark `[x]` and design the modular slide-on Steam Controller dock!
 
 ---
 

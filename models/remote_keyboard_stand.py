@@ -1,14 +1,17 @@
-"""Parametric Living Room Remote & Logitech K400 Plus Stand (Option B — 10° Tilt + Modular Dovetail).
+"""Parametric Living Room Remote & Logitech K400 Plus Stand (Option B — Lean Deep-Pocket v3).
 
 Designed for the Bambu Lab X2D (zero supports required, prints flat on Z = 0):
-- Front row (3 deep tilted remote slots with front U-cutouts):
-  - Slot 1 (left, stepped lower rim + raised floor): Nvidia Shield TV 2019 triangular ("Toblerone") remote
-  - Slots 2 & 3 (center & right, interchangeable): LG OLED Magic Remote (MR20GA) & Marantz Cinema 50 (RC049SR)
+- Lean, high-speed print geometry: 3.2–4.8 mm perimeter walls and a sleek 10° sloped rear backrest
+  with a flared 45° anti-tip stabilizer heel (eliminates bulky rear solid wedge while keeping a wide
+  anti-tip footprint).
+- Front row (3 deep 10°-tilted remote slots with front U-cutouts — fit-test verified):
+  - Slot 1 (left, stepped lower rim + raised floor): Nvidia Shield TV 2019 triangular ("Toblerone")
+  - Slots 2 & 3 (center & right, interchangeable): LG OLED Magic Remote (MR20GA) & Marantz Cinema 50
 - Rear row: deep, full-width open-ended tilted trough for the Logitech K400 Plus keyboard
-  (captures >50% of keyboard height front-and-back with ~70% rear backrest support)
-- Right side wall (front block): vertical sliding dovetail channel (closed bottom stop, open top)
-  clear of the overhanging keyboard for future tool-free controller cradles (e.g., Steam Controller,
-  Xbox Elite Series 2, or a flush blank cap).
+  (~105 mm / 4.1" front capture + ~113 mm / 4.5" rear backrest).
+- Right side wall (front block): standardized vertical sliding dovetail channel (`DOVETAIL_STD`,
+  closed bottom stop, open top) clear of the keyboard overhang for future controller cradles
+  (e.g., Steam Controller, Xbox Elite Series 2, or a flush blank cap).
 - Bottom face: 4 recessed corner pockets for stick-on rubber/silicone bumper pads + 45° bed chamfer.
 
 Build, verify printability, and render 6-view inspection sheet:
@@ -24,20 +27,16 @@ if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
 from build123d import (
-    Align,
-    Axis,
     BuildLine,
     BuildPart,
     BuildSketch,
     Circle,
-    Line,
     Location,
     Locations,
     Mode,
     Part,
     Plane,
     Polyline,
-    Rectangle,
     RectangleRounded,
     SlotOverall,
     chamfer,
@@ -54,58 +53,60 @@ from models.lib.dovetail import DOVETAIL_STD
 # --- Ergonomic Lean ---
 TILT_DEG = 10.0                # Backward lean of remotes & keyboard (<=15° prints cleanly support-free)
 
-# --- X-Axis Layout (Left -> Right) ---
-WALL_LEFT = 5.0                # Left outer wall thickness
-SLOT1_W = 44.0                 # Nvidia Shield 2019 Toblerone (~36-38 mm wide + generous drop-in room)
-DIVIDER_X = 4.0                # Wall thickness between remote slots
-SLOT2_W = 54.0                 # LG MR20GA (~48.3 mm) / Marantz Cinema 50 (~50 mm) interchangeable
-SLOT3_W = 54.0                 # LG MR20GA / Marantz Cinema 50 interchangeable
-WALL_RIGHT = 12.0              # Right outer wall (houses 6 mm deep dovetail with 6 mm backing wall)
+# --- X-Axis Layout (Left -> Right, fit-test verified slot widths) ---
+WALL_LEFT = 3.6                # Lean, rigid outer wall (~9 perimeters at 0.4 mm nozzle)
+SLOT1_W = 44.0                 # Nvidia Shield 2019 Toblerone (fit-test verified)
+DIVIDER_X = 3.2                # Lean wall between remote slots (~8 perimeters)
+SLOT2_W = 54.0                 # LG MR20GA / Marantz Cinema 50 interchangeable (fit-test verified)
+SLOT3_W = 54.0                 # LG MR20GA / Marantz Cinema 50 interchangeable (fit-test verified)
+WALL_RIGHT = 10.0              # Right outer wall: 6.0 mm DOVETAIL_STD depth + 4.0 mm solid backing wall
 
-# --- Y-Axis (Front -> Back, measured perpendicular to 10° tilt) ---
-WALL_FRONT = 5.0               # Front outer wall thickness
-SLOT1_DEPTH = 32.0             # Nvidia Shield Toblerone (~15-20 mm deep) front-to-back pocket depth
-SLOT23_DEPTH = 39.0            # LG MR20GA (~34 mm curved belly) / Marantz (~24 mm) pocket depth
-WALL_MID = 6.0                 # Structural divider wall between remotes and keyboard
-KB_TROUGH_DEPTH = 26.5         # Logitech K400 Plus (23.5 mm thick) + 3.0 mm smooth drop-in clearance
-BASE_DEPTH = 106.0             # Total Y base depth (extends well behind keyboard CG to prevent tipping)
+# --- Y-Axis (Front -> Back, measured perpendicular to 10° tilt, fit-test verified depths) ---
+WALL_FRONT = 3.6               # Lean front outer wall (~9 perimeters)
+SLOT1_DEPTH = 32.0             # Nvidia Shield Toblerone front-to-back pocket depth (fit-test verified)
+SLOT23_DEPTH = 39.0            # LG MR20GA / Marantz Cinema 50 pocket depth (fit-test verified)
+WALL_MID = 4.0                 # Structural divider wall between remotes and keyboard (~10 perimeters)
+KB_TROUGH_DEPTH = 26.5         # Logitech K400 Plus trough width (fit-test verified)
+WALL_BACK = 4.8                # Sleek 10° sloped rear backrest wall (~12 perimeters, stiff & lightweight)
+BASE_DEPTH = 104.0             # Wide anti-tip base heel extending past rear keyboard CG
+REAR_HEEL_H = 12.0             # Height of vertical rear heel edge before 45° flare up to backrest
 
 # --- Z-Axis Heights (above print bed Z = 0) ---
-REMOTE_H = 82.0                # Full rim height for LG/Marantz slots and full-width keyboard divider
-SHIELD_STEP_H = 70.0           # Stepped-down rim height for shorter Nvidia Shield remote
-KB_BACK_H = 108.0              # Tall rear backrest height behind Logitech K400 Plus (~140 mm tall)
+REMOTE_H = 112.0               # Deep ~4.4" rim (~105 mm / 4.13" sunk pocket for 9" Marantz & 7.25" LG)
+SHIELD_STEP_H = 82.0           # Stepped-down ~3.2" rim for shorter Nvidia Shield Toblerone remote
+KB_BACK_H = 118.0              # Tall ~4.65" rear backrest supporting ~80% of Logitech K400 Plus height
 
-# Minimum solid floor thickness at the lowest (rear) edge of each tilted pocket
-SLOT23_FLOOR_MIN_Z = 7.0       # -> ~72 mm average pocket depth for LG & Marantz
-SLOT1_FLOOR_MIN_Z = 16.0       # -> ~52 mm pocket depth on stepped 70 mm rim (easy Shield grab)
-KB_FLOOR_MIN_Z = 8.0           # -> ~70 mm front capture + ~100 mm rear backrest for K400 Plus
+# Minimum solid floor thickness at the lowest (rear) edge of each tilted pocket (clears 1.2 mm foot pockets)
+SLOT23_FLOOR_MIN_Z = 4.0       # -> ~105 mm (~4.13") average pocket depth for LG & Marantz
+SLOT1_FLOOR_MIN_Z = 15.0       # -> ~65 mm (~2.55") pocket depth on stepped 82 mm rim (easy Shield grab)
+KB_FLOOR_MIN_Z = 4.5           # -> ~105 mm (~4.13") front capture + ~113.5 mm (~4.47") rear backrest
 
 # --- Front U-Shaped Finger Cutouts ---
 CUTOUT1_W = 22.0               # Width of Shield slot front U-cutout
-CUTOUT1_BOTTOM_Z = 46.0        # Bottom of U-cutout (leaves ~30 mm full-wrap lower front pocket)
+CUTOUT1_BOTTOM_Z = 54.0        # Bottom of U-cutout (leaves ~39 mm full-wrap lower front pocket)
 CUTOUT23_W = 28.0              # Width of LG/Marantz slot front U-cutouts
-CUTOUT23_BOTTOM_Z = 54.0       # Bottom of U-cutout (leaves ~41 mm full-wrap lower front pocket)
+CUTOUT23_BOTTOM_Z = 76.0       # Bottom of U-cutout (leaves ~69 mm / 2.7" full-wrap lower front pocket)
 
 # --- Modular Sliding Dovetail Channel (Right Wall, Front Block) ---
 # Uses standardized workspace dovetail (`models/lib/dovetail.py` -> DOVETAIL_STD)
-DOVETAIL_CENTER_Y = 33.0       # Centered strictly inside front block Y-band (clear of keyboard trough)
+DOVETAIL_CENTER_Y = 34.5       # Centered strictly inside front block Y-band (clear of keyboard trough)
 DOVETAIL_STOP_Z = DOVETAIL_STD.stop_z  # Closed bottom floor stop inside dovetail channel (8.0 mm)
 
 # --- Bottom Rubber Foot Recesses ---
 FOOT_DIAMETER = 10.5           # Fits standard 10 mm (3/8") stick-on rubber/silicone bumper pads
 FOOT_DEPTH = 1.2               # Recess depth (seats pad cleanly while leaving bumper proud)
-FOOT_INSET_X = 15.0            # Distance from left/right outer edges to foot center
+FOOT_INSET_X = 14.0            # Distance from left/right outer edges to foot center
 FOOT_INSET_Y = 14.0            # Distance from front/back outer edges to foot center
 
 # --- Edge Finishing ---
 POCKET_CORNER_R = 4.0          # Rounded vertical corners inside remote slots
-BED_CHAMFER = 1.5              # 45° bottom perimeter chamfer (prevents elephant's foot)
+BED_CHAMFER = 1.2              # 45° bottom perimeter chamfer (prevents elephant's foot)
 OUTER_FILLET = 2.0             # Soft exterior edge rounding
-TOP_CHAMFER = 1.0              # Subtle lead-in chamfer on top rims
+TOP_CHAMFER = 0.8              # Subtle lead-in chamfer on top rims
 
 
 def build() -> Part:
-    """Build the parametric remote & Logitech K400 Plus stand seated flat at Z = 0."""
+    """Build the lean deep-pocket remote & Logitech K400 Plus stand seated flat at Z = 0."""
     tilt_rad = math.radians(TILT_DEG)
     sin_t = math.sin(tilt_rad)
     cos_t = math.cos(tilt_rad)
@@ -125,16 +126,30 @@ def build() -> Part:
         return y_kb_front_0 + z * tan_t
 
     # Exact keyboard trough floor endpoints (perpendicular to the 10°-tilted trough walls)
-    # Rear-bottom corner of trough is at Z = KB_FLOOR_MIN_Z; front-bottom corner is slightly higher:
     kb_floor_front_z = KB_FLOOR_MIN_Z + KB_TROUGH_DEPTH * sin_t
     kb_floor_front_y = y_kb_front(kb_floor_front_z)
     kb_floor_back_y = kb_floor_front_y + KB_TROUGH_DEPTH * cos_t
     kb_floor_back_z = KB_FLOOR_MIN_Z
-    # Rear inner wall of keyboard trough rises at 10° tilt from (kb_floor_back_y, kb_floor_back_z) to KB_BACK_H
+
+    # Rear inner wall of keyboard trough rises at 10° tilt to KB_BACK_H
     kb_top_back_y = kb_floor_back_y + (KB_BACK_H - kb_floor_back_z) * tan_t
 
-    assert kb_top_back_y + 5.0 <= BASE_DEPTH, (
-        f"BASE_DEPTH ({BASE_DEPTH}) too small for tilted keyboard backrest ({kb_top_back_y:.1f} mm)"
+    # Sleek 10° sloped rear outer backrest wall (thickness WALL_BACK perpendicular to tilt)
+    back_outer_y_0 = (kb_floor_back_y - kb_floor_back_z * tan_t) + WALL_BACK / cos_t
+
+    def y_back_outer(z: float) -> float:
+        return back_outer_y_0 + z * tan_t
+
+    kb_top_outer_y = y_back_outer(KB_BACK_H)
+
+    # Anti-tip rear stabilizer heel: extends to BASE_DEPTH up to REAR_HEEL_H, then flares
+    # inward at 45° (Y = BASE_DEPTH - (Z - REAR_HEEL_H)) until meeting the 10° sloped backrest!
+    # Solve: BASE_DEPTH - (z_join - REAR_HEEL_H) = back_outer_y_0 + z_join * tan_t
+    heel_join_z = (BASE_DEPTH + REAR_HEEL_H - back_outer_y_0) / (1.0 + tan_t)
+    heel_join_y = y_back_outer(heel_join_z)
+
+    assert heel_join_z > REAR_HEEL_H + 2.0 and heel_join_z < KB_BACK_H - 10.0, (
+        f"Rear anti-tip heel geometry out of bounds (join Z = {heel_join_z:.1f} mm)"
     )
 
     # X-centers of the three remote slots
@@ -147,13 +162,15 @@ def build() -> Part:
 
     with BuildPart() as stand:
         # ----------------------------------------------------------------------
-        # 1. Main Body + Open-Ended 10° Tilted Keyboard Trough
+        # 1. Lean Main Body + 10° Open-Ended Keyboard Trough + Anti-Tip Rear Heel
         #    Sketched in Plane.YZ (local X = world Y, local Y = world Z), extruded +X
         # ----------------------------------------------------------------------
         body_profile_yz = [
             (0.0, 0.0),
             (BASE_DEPTH, 0.0),
-            (BASE_DEPTH, KB_BACK_H),
+            (BASE_DEPTH, REAR_HEEL_H),
+            (heel_join_y, heel_join_z),
+            (kb_top_outer_y, KB_BACK_H),
             (kb_top_back_y, KB_BACK_H),
             (kb_floor_back_y, kb_floor_back_z),
             (kb_floor_front_y, kb_floor_front_z),
@@ -172,7 +189,7 @@ def build() -> Part:
         #    rear by the exact 10°-tilted divider wall and stopping cleanly at the
         #    center of Divider 1-2 so Slot 2 and the keyboard trough stay full height.
         # ----------------------------------------------------------------------
-        step_x_end = slot1_x0 + SLOT1_W + DIVIDER_X * 0.5  # 51.0 mm (centerline of Divider 1-2)
+        step_x_end = slot1_x0 + SLOT1_W + DIVIDER_X * 0.5
         with BuildSketch(Plane.YZ.offset(-1.0)):
             with BuildLine():
                 Polyline(
@@ -187,10 +204,8 @@ def build() -> Part:
 
         # ----------------------------------------------------------------------
         # 3. Cut the 3 Tilted Remote Pockets (10° backward lean, flat tilted floors)
-        #    Tilted plane normal points along u_up = (0, sin_t, cos_t)
         # ----------------------------------------------------------------------
         pocket_specs = [
-            # (cx, width, depth, floor_min_z)
             (slot1_cx, SLOT1_W, SLOT1_DEPTH, SLOT1_FLOOR_MIN_Z),     # Shield Toblerone
             (slot2_cx, SLOT2_W, SLOT23_DEPTH, SLOT23_FLOOR_MIN_Z),   # LG / Marantz
             (slot3_cx, SLOT3_W, SLOT23_DEPTH, SLOT23_FLOOR_MIN_Z),   # LG / Marantz
@@ -213,7 +228,6 @@ def build() -> Part:
         # 4. Front U-Shaped Finger Cutouts (centered on each slot's front wall)
         # ----------------------------------------------------------------------
         cutout_specs = [
-            # (cx, cut_w, bottom_z, top_z)
             (slot1_cx, CUTOUT1_W, CUTOUT1_BOTTOM_Z, SHIELD_STEP_H),
             (slot2_cx, CUTOUT23_W, CUTOUT23_BOTTOM_Z, REMOTE_H),
             (slot3_cx, CUTOUT23_W, CUTOUT23_BOTTOM_Z, REMOTE_H),
@@ -229,8 +243,7 @@ def build() -> Part:
 
         # ----------------------------------------------------------------------
         # 5. Modular Vertical Sliding Dovetail Channel (Right Outer Wall, Front Block)
-        #    Standardized DOVETAIL_STD profile -> pure vertical Z extrusion (zero overhangs),
-        #    closed floor stop at DOVETAIL_STOP_Z, open entry at REMOTE_H, clear of keyboard trough!
+        #    Standardized DOVETAIL_STD profile -> pure vertical Z extrusion (zero overhangs)
         # ----------------------------------------------------------------------
         dt_pts = DOVETAIL_STD.female_profile_2d(
             face_coord=total_w,
@@ -260,7 +273,6 @@ def build() -> Part:
         # ----------------------------------------------------------------------
         # 7. Clean Edge Finishing (Bed 45° Chamfer + Exterior Rounding)
         # ----------------------------------------------------------------------
-        # 45° chamfer on outer bottom perimeter only (leave rubber foot circles crisp!)
         bottom_outer_edges = [
             e
             for e in stand.edges()
@@ -279,15 +291,15 @@ def build() -> Part:
             except Exception as exc:
                 print(f"[warn] bottom chamfer skipped: {exc}")
 
-        # Gentle rounding on the 4 main outer corner edges (left/right × front/back)
+        # Gentle rounding on main outer corner edges
         outer_corner_edges = [
             e
             for e in stand.edges()
             if (e.bounding_box().max.Z - e.bounding_box().min.Z) > 30.0
             and (abs(e.center().X) < 0.5 or abs(e.center().X - total_w) < 0.5)
             and (
-                abs(e.center().Y - BASE_DEPTH) < 0.5
-                or abs(e.center().Y - e.center().Z * tan_t) < 1.0
+                abs(e.center().Y - e.center().Z * tan_t) < 1.0
+                or abs(e.center().Y - y_back_outer(e.center().Z)) < 1.0
             )
         ]
         if outer_corner_edges:
@@ -309,7 +321,7 @@ def build() -> Part:
             except Exception as exc:
                 print(f"[warn] top backrest chamfer skipped: {exc}")
 
-        # Gentle 0.5 mm chamfer on the flat top rim of the keyboard trough front lip (Z = REMOTE_H)
+        # Gentle chamfer on the flat top rim of the keyboard trough front lip (Z = REMOTE_H)
         top_rem_edges = [
             e
             for e in stand.edges()
@@ -319,7 +331,7 @@ def build() -> Part:
         ]
         if top_rem_edges:
             try:
-                chamfer(top_rem_edges, length=0.6)
+                chamfer(top_rem_edges, length=0.5)
             except Exception as exc:
                 print(f"[warn] top rim chamfer skipped: {exc}")
 
