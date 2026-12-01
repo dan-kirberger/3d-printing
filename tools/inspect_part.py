@@ -44,6 +44,9 @@ FILAMENT_DENSITIES = {
 
 def _load_python_model(script_path: Path) -> Any:
     """Import a build123d model script and return its top-level Shape/Part/Compound."""
+    repo_root = str(Path(__file__).resolve().parent.parent)
+    if repo_root not in sys.path:
+        sys.path.insert(0, repo_root)
     spec = importlib.util.spec_from_file_location(script_path.stem, script_path)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"Unable to load Python module from {script_path}")

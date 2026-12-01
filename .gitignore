@@ -2,6 +2,7 @@
 .cache/
 __pycache__/
 *.pyc
+.DS_Store
 result.json
 
 # Keep bulky binary CAD exports and renders out of GitHub (sync via Google Drive / local storage)

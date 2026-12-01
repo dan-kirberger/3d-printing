@@ -8,14 +8,15 @@ Status legend: `[ ]` planned · `[/]` in progress · `[x]` designed & verified
 
 ## In Progress
 
-- [/] **Living Room Remote & Keyboard Stand** (`models/remote_keyboard_stand.py` — TBD)
+- [/] **Living Room Remote & Keyboard Stand** — [models/remote_keyboard_stand.py](models/remote_keyboard_stand.py)
+  - Option B layout: `10°` ergonomic backward lean, deep pockets, 4× `10.5 mm` corner rubber foot recesses.
   - Upright individual slots for 3 remotes:
-    - Nvidia Shield remote
-    - LG OLED TV remote (chunky / curved profile)
-    - Marantz AV receiver remote
-  - Larger open-ended upright slot behind/beside the remotes for a **Logitech K400** wireless keyboard.
-  - Optional: integrated or modular cradle for a single **Xbox Elite Series 2** controller.
-  - *Next step*: Confirm exact remote dimensions/models, layout preference, and whether the Xbox Elite 2 cradle should be built-in or modular.
+    - Nvidia Shield 2019 ("Toblerone") remote — dedicated stepped-down slot with raised floor & deep front U-cutout
+    - LG OLED Magic Remote (`MR20GA`) & Marantz Cinema 50 (`RC049SR`) — two deep interchangeable slots
+  - Deep open-ended rear trough for the **Logitech K400 Plus** wireless keyboard (`70 mm` front capture, `100 mm` rear backrest).
+  - Right-side vertical sliding dovetail channel (`models/lib/dovetail.py` → `DOVETAIL_STD`, clear of the keyboard overhang) ready for a future modular slide-on controller dock (e.g., **Steam Controller** or **Xbox Elite Series 2**).
+  - Companion fit-test gauge: [models/remote_keyboard_stand_fit_test.py](models/remote_keyboard_stand_fit_test.py) (`4 mm` flat plate testing all 3 slots + `0.20` vs `0.25 mm` dovetail tabs).
+  - *Next step*: Test-fit printed gauge with Shield, LG MR20GA, Marantz Cinema 50, K400+, and dovetail tabs, then finalize clearances before printing the full stand.
 
 ---
 

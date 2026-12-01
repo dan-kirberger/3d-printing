@@ -23,6 +23,8 @@ This workspace is a cross-platform (macOS + Windows) parametric CAD and prototyp
 
 ## Workspace Layout
 - `models/*.py` — Parametric `build123d` model scripts (version-controlled in Git). Every script should define a `build()` function returning a `Part`, `Solid`, or `Compound` oriented for printing with its bottom face resting flat on **`Z = 0`**.
+- `models/lib/` — Shared reusable CAD building blocks (e.g., `models/lib/dovetail.py` defining `DOVETAIL_STD`, our standardized vertical sliding dovetail joint for modular attachments across projects).
+- `MODELS.md` — Tracked design backlog and status index of models to design/print.
 - `exports/` — Generated `.step` (preferred for Bambu Studio GUI import/drag-and-drop), `.3mf` (preferred for CLI launch/info/slicing), and `.stl` files. **Git-ignored** so bulky binaries stay out of GitHub (sync via Google Drive or regenerate anytime from `models/*.py`).
 - `renders/` — 6-view shaded PNG contact sheets (`*_views.png`) used for mandatory agent visual verification. **Git-ignored**.
 - `tools/inspect_part.py` — Exports `.step`/`.stl`/`.3mf`, runs X2D printability checks, and renders `renders/<name>_views.png` (supports `--exports-dir` and `--renders-dir` if storing exports in Google Drive).
@@ -41,7 +43,10 @@ This workspace is a cross-platform (macOS + Windows) parametric CAD and prototyp
    - Minimum structural wall thickness: `1.6 mm` (4 perimeters at 0.4 mm line width); `2.4 mm+` for load-bearing clips/brackets.
    - Prefer **45° chamfers** on bottom edges touching `Z = 0` instead of fillets (avoids steep bottom overhangs and compensates for elephant's foot).
    - Keep unsupported overhangs `<= 45°` where practical; if steep overhangs are unavoidable, note whether X2D dual-nozzle support interface should be enabled in Bambu Studio.
-4. **Export Formats**:
+4. **Standardized Modular Dovetail (`models/lib/dovetail.py` → `DOVETAIL_STD`)**:
+   - Whenever designing modular/interlocking accessories (controller cradles, add-on trays, desk stand extensions), import `DOVETAIL_STD` from `models/lib/dovetail.py` instead of inventing ad-hoc dovetail dimensions.
+   - Standard v1 profile (prints vertically along `Z`, zero overhangs): **`14.0 mm` outer throat / `22.0 mm` inner width / `6.0 mm` depth** (`≥ 4.0 mm` solid backing wall), **`8.0 mm` closed bottom floor stop**, default **`0.20 mm` perpendicular flank clearance** + **`0.40 mm` inner tip clearance** (tune `default_clearance` once calibrated on the X2D).
+5. **Export Formats**:
    - **`.step`** is best for dragging/importing into Bambu Studio GUI (exact B-rep curves, zero mesh faceting).
    - **`.3mf`** (exported at `0.05 mm` linear / `0.1 rad` angular deflection) is required for Bambu Studio CLI arguments (`--info`, `--slice`, CLI launch), because Bambu Studio CLI rejects `.step` command-line arguments.
 
