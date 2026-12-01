@@ -3,9 +3,11 @@
 __pycache__/
 *.pyc
 result.json
-exports/*.stl
-exports/*.step
-exports/*.3mf
-renders/*.png
-!renders/.gitkeep
+
+# Keep actual 3D models, exports, and renders out of GitHub (sync via Google Drive / local storage)
+models/*
+!models/.gitkeep
+exports/*
 !exports/.gitkeep
+renders/*
+!renders/.gitkeep

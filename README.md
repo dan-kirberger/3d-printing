@@ -37,14 +37,16 @@ uv run python tools/bambu_studio.py slice exports/desk_cable_clip.3mf --arrange 
 ```text
 ├── AGENTS.md                         # Bambu X2D specs, FDM tolerances, workflow rules
 ├── pyproject.toml                    # Python 3.12 + build123d/trimesh/matplotlib deps
-├── models/
-│   └── desk_cable_clip.py            # Sample parametric build123d model
 ├── tools/
 │   ├── inspect_part.py               # STEP/3MF/STL export + X2D printability + 6-view render
 │   └── bambu_studio.py               # Cross-platform Bambu Studio CLI & GUI helper
 ├── .agents/skills/
 │   ├── build123d-design/SKILL.md     # Parametric CAD + visual verification skill
 │   └── bambu-x2d-slicing/SKILL.md    # Bambu Studio & X2D dual-nozzle slicing skill
-├── exports/                          # Generated CAD exports (git-ignored)
+├── models/                           # Local / Google Drive CAD scripts (git-ignored)
+├── exports/                          # Generated STEP/3MF/STL exports (git-ignored)
 └── renders/                          # Generated 6-view PNGs (git-ignored)
 ```
+
+### Syncing Models Across Machines (Google Drive)
+`models/`, `exports/`, and `renders/` are git-ignored so GitHub only tracks your tooling, skills, and rules. To sync models between Windows and macOS, you can point them at a Google Drive folder (via symlinks or `--exports-dir` / `--renders-dir`) or upload exports directly to Google Drive.

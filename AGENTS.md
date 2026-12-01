@@ -22,10 +22,10 @@ This workspace is a cross-platform (macOS + Windows) parametric CAD and prototyp
 - **Dual-Nozzle Advantage**: Dedicated support-interface material on Nozzle 2 (e.g., PETG interface for PLA or vice versa, or Bambu Support filament) enables clean flat overhangs without heavy purge waste.
 
 ## Workspace Layout
-- `models/*.py` — Parametric `build123d` model scripts. Every script should define a `build()` function returning a `Part`, `Solid`, or `Compound` oriented for printing with its bottom face resting flat on **`Z = 0`**.
-- `exports/` — Generated `.step` (preferred for Bambu Studio GUI import/drag-and-drop), `.3mf` (preferred for CLI launch/info/slicing), and `.stl` files. Git-ignored by default so binary exports stay out of commit history.
-- `renders/` — 6-view shaded PNG contact sheets (`*_views.png`) used for mandatory agent visual verification. Git-ignored by default.
-- `tools/inspect_part.py` — Exports `.step`/`.stl`/`.3mf`, runs X2D printability checks, and renders `renders/<name>_views.png`.
+- `models/` — Parametric `build123d` model scripts (`*.py`). Every script should define a `build()` function returning a `Part`, `Solid`, or `Compound` oriented for printing with its bottom face resting flat on **`Z = 0`**. **Git-ignored** so personal models stay out of GitHub (sync via Google Drive or symlink `models/` / `exports/` to a Google Drive folder).
+- `exports/` — Generated `.step` (preferred for Bambu Studio GUI import/drag-and-drop), `.3mf` (preferred for CLI launch/info/slicing), and `.stl` files. **Git-ignored**.
+- `renders/` — 6-view shaded PNG contact sheets (`*_views.png`) used for mandatory agent visual verification. **Git-ignored**.
+- `tools/inspect_part.py` — Exports `.step`/`.stl`/`.3mf`, runs X2D printability checks, and renders `renders/<name>_views.png` (supports `--exports-dir` and `--renders-dir` if storing files in Google Drive).
 - `tools/bambu_studio.py` — Cross-platform Bambu Studio helper (`open`, `info`, `slice`).
 - `.agents/skills/build123d-design/` — Parametric CAD design & visual verification runbook.
 - `.agents/skills/bambu-x2d-slicing/` — Bambu Studio CLI & X2D dual-nozzle slicing runbook.
