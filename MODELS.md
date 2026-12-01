@@ -1,6 +1,7 @@
 # 3D Print Design Backlog & Model Index
 
 Tracked list of parametric CAD models to design and print on the **Bambu Lab X2D**.
+Concept mockups, 6-view renders, and optional binary exports are archived in Google Drive: **[3D Printing (Google Drive)](https://drive.google.com/drive/folders/1aJKtAWvQf212QndIWwLCGoR3UPNwtd_T)**.
 
 Status legend: `[ ]` planned · `[/]` in progress · `[x]` designed & verified
 
@@ -8,7 +9,7 @@ Status legend: `[ ]` planned · `[/]` in progress · `[x]` designed & verified
 
 ## In Progress
 
-- [/] **Living Room Remote & Keyboard Stand** — [models/remote_keyboard_stand.py](models/remote_keyboard_stand.py)
+- [/] **Living Room Remote & Keyboard Stand** — [models/remote_keyboard_stand.py](models/remote_keyboard_stand.py) · [Google Drive Mockups & Renders](https://drive.google.com/drive/folders/1lbW_Iv4tQT0oyhVg6sNOEBJGIo51wgxm)
   - Option B layout: `10°` ergonomic backward lean, deep pockets, 4× `10.5 mm` corner rubber foot recesses.
   - Upright individual slots for 3 remotes:
     - Nvidia Shield 2019 ("Toblerone") remote — dedicated stepped-down slot with raised floor & deep front U-cutout
