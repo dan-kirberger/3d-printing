@@ -4,9 +4,7 @@ __pycache__/
 *.pyc
 result.json
 
-# Keep actual 3D models, exports, and renders out of GitHub (sync via Google Drive / local storage)
-models/*
-!models/.gitkeep
+# Keep bulky binary CAD exports and renders out of GitHub (sync via Google Drive / local storage)
 exports/*
 !exports/.gitkeep
 renders/*
