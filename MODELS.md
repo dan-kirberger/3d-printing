@@ -30,10 +30,10 @@ Status legend: `[ ]` planned · `[/]` in progress · `[x]` designed & verified
 
 ## Planned
 
-- [ ] **Wall Control Modular Hooks, Shelves & Storage Bins (Garage)**
-  - Custom garage storage attachments (shelves, bins, tool holders — exact list TBD after garage tidy-up) built on the reverse-engineered MakerWorld 3-piece Wall Control dovetail system (`Base Plate` + flat-printed `WallControlHooks` + slide-on female dovetail attachments).
-  - Shared CAD library & reference plate ready: [models/lib/wall_control.py](models/lib/wall_control.py) (`WALL_CONTROL_STD`), [models/wall_control_base_plate.py](models/wall_control_base_plate.py) (`39.5 × 35.0 × 3.0 mm`, exact `3490.6 mm³` match), and design/strength notes in [docs/wall_control_system.md](docs/wall_control_system.md).
-  - *Status / Next step*: Starter pack test-printed in PLA; waiting on **PETG** filament to arrive for garage-grade prints (`4` wall loops, `20–25% gyroid`), then run a quick PETG fit check and design custom shelves/bins (using multi-mount `25.4 mm` grid spacing, `50 mm` reinforced cheeks, and lower standoff bumpers).
+- [ ] **Garage Organization & Storage Hub** — [docs/garage_ideas.md](docs/garage_ideas.md)
+  - Dedicated sub-page tracking garage storage ideas: **Wall Control** shelves/bins/holders, **battery & charger storage**, **large tool organization**, and workbench storage.
+  - Wall Control CAD foundation ready: [models/lib/wall_control.py](models/lib/wall_control.py) (`WALL_CONTROL_STD`), [models/wall_control_base_plate.py](models/wall_control_base_plate.py) (`39.5 × 35.0 × 3.0 mm`, exact `3490.6 mm³` match), and system/strength notes in [docs/wall_control_system.md](docs/wall_control_system.md).
+  - *Status / Next step*: Starter Wall Control pack test-printed in PLA; waiting on **PETG** filament for garage-grade prints (`4` wall loops, `20–25% gyroid`), then flesh out specific Wall Control, battery, and large-tool designs in [docs/garage_ideas.md](docs/garage_ideas.md).
 
 - [ ] **Pixel 9 Pro XL + Pixel Watch 3 Dual Charging Stand**
   - Combination nightstand/desk stand holding a **Pixel 9 Pro XL** phone and **Pixel Watch 3**.
