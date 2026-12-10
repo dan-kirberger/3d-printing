@@ -23,14 +23,16 @@ This workspace is a cross-platform (macOS + Windows) parametric CAD and prototyp
 
 ## Workspace Layout
 - `models/*.py` — Parametric `build123d` model scripts (version-controlled in Git). Every script should define a `build()` function returning a `Part`, `Solid`, or `Compound` oriented for printing with its bottom face resting flat on **`Z = 0`**.
-- `models/lib/` — Shared reusable CAD building blocks (e.g., `models/lib/dovetail.py` defining `DOVETAIL_STD`, our standardized vertical sliding dovetail joint for modular attachments across projects).
+- `models/lib/` — Shared reusable CAD building blocks (e.g., `models/lib/dovetail.py` for `DOVETAIL_STD`, `models/lib/kitchen_drawer.py` for thin-wall modular trays & flush rim bridge clips, `models/lib/wall_control.py` for Wall Control mounts).
 - `MODELS.md` — Tracked design backlog and status index of models to design/print.
 - `exports/` — Generated `.step` (preferred for Bambu Studio GUI import/drag-and-drop), `.3mf` (preferred for CLI launch/info/slicing), and `.stl` files. **Git-ignored** so bulky binaries stay out of GitHub (sync via Google Drive or regenerate anytime from `models/*.py`).
-- `renders/` — 6-view shaded PNG contact sheets (`*_views.png`) used for mandatory agent visual verification. **Git-ignored**.
+- `exports/to_print/<batch_name>/` — Print-ready staging folders created on handoff containing pure copies of the exact `.step` files to print right now (prefixed with quantity like `1x_` / `2x_`) plus a brief `PRINT_NOTES.txt`. Keeps multi-session prints dead simple to grab; duplicate copies are intentional (git-ignored, user tidies up later).
+- `renders/` — 6-view shaded PNG contact sheets (`*_views.png`) and multi-plate labeled assembly guides (`*_assembly_guide.png`) used for mandatory agent visual verification. **Git-ignored**.
 - `tools/inspect_part.py` — Exports `.step`/`.stl`/`.3mf`, runs X2D printability checks, and renders `renders/<name>_views.png` (supports `--exports-dir` and `--renders-dir` if storing exports in Google Drive).
 - `tools/bambu_studio.py` — Cross-platform Bambu Studio helper (`open`, `info`, `slice`).
-- `.agents/skills/build123d-design/` — Parametric CAD design & visual verification runbook.
+- `.agents/skills/build123d-design/` — Parametric CAD design, OCCT gotchas, fit-test strips, and visual verification runbook.
 - `.agents/skills/bambu-x2d-slicing/` — Bambu Studio CLI & X2D dual-nozzle slicing runbook.
+- `.agents/skills/custom-fit-workflow/` — End-to-end intake & prototyping playbook (concept mockups → local-built Google Sheet measurement form → skeleton fit-test → multi-plate assembly handoff).
 
 ## Design-for-FDM Guidelines (Default 0.4 mm Nozzle)
 1. **Units & Coordinates**: Always model in **millimeters (mm)** with Z-up and the print bed at `Z = 0`.
@@ -43,10 +45,17 @@ This workspace is a cross-platform (macOS + Windows) parametric CAD and prototyp
    - Minimum structural wall thickness: `1.6 mm` (4 perimeters at 0.4 mm line width); `2.4 mm+` for load-bearing clips/brackets.
    - Prefer **45° chamfers** on bottom edges touching `Z = 0` instead of fillets (avoids steep bottom overhangs and compensates for elephant's foot).
    - Keep unsupported overhangs `<= 45°` where practical; if steep overhangs are unavoidable, note whether X2D dual-nozzle support interface should be enabled in Bambu Studio.
-4. **Standardized Modular Dovetail (`models/lib/dovetail.py` → `DOVETAIL_STD`)**:
-   - Whenever designing modular/interlocking accessories (controller cradles, add-on trays, desk stand extensions), import `DOVETAIL_STD` from `models/lib/dovetail.py` instead of inventing ad-hoc dovetail dimensions.
-   - Standard v1 profile (prints vertically along `Z`, zero overhangs): **`14.0 mm` outer throat / `22.0 mm` inner width / `6.0 mm` depth** (`≥ 4.0 mm` solid backing wall), **`8.0 mm` closed bottom floor stop**, default **`0.20 mm` perpendicular flank clearance** + **`0.40 mm` inner tip clearance** (tune `default_clearance` once calibrated on the X2D).
-5. **Export Formats**:
+4. **Standardized Modular Joinery**:
+   - **Heavy / Thick-Wall Modular Dovetail (`models/lib/dovetail.py` → `DOVETAIL_STD`)**: Import `DOVETAIL_STD` for controller cradles, desk stand extensions, and thick-walled bases (`>= 10 mm` wall depth). Standard v1 profile (prints vertically along `Z`, zero overhangs): **`14.0 mm` outer throat / `22.0 mm` inner width / `6.0 mm` depth** (`≥ 4.0 mm` solid backing wall), **`8.0 mm` closed bottom floor stop**, **`0.20 mm` perpendicular flank clearance** + **`0.40 mm` inner tip clearance**.
+   - **Thin-Wall Tray Joinery (`models/lib/kitchen_drawer.py`, verified on X2D)**: For `2.0–2.4 mm` thin-walled modular organizers where `DOVETAIL_STD` is too bulky:
+     - **Flush Top-Rim Bridge Clips**: U-clips printed **on their side** (continuous perimeter loops around the U-bend for spring strength; `0.20 mm` clearance per side; `2.0 mm` flush top-rim notch; `8.0 mm` leg drop). Leaves zero interior bumps and lets individual trays lift out vertically for washing. Always place clip notches centered on open wall spans (clear of internal dividers) and keep any drop-in sub-bin rims below `H - clip_leg_drop`.
+     - **Open-Center Wall-Splice Bowtie Keys**: Local `9.6 mm` inward wall pad + vertical drop-in bowtie pocket (`Z = H - 26 .. H`) to join coplanar walls end-to-end with 100% flush outer faces when a bin spans wider than the X2D `256 mm` plate.
+5. **Measure Feature Splits & Favor Forgiving Fits**:
+   - Never rely on overall `L × W × H` alone for tools going into slotted or cradled pockets — capture **sub-feature transitions** (e.g., knife blade vs. handle length, cutter shroud/guard span, plug/cord bend radius, or a quick photo next to a ruler).
+   - Avoid hyper-form-fitting a specific brand model when a slightly forgiving cradle (e.g., `7 mm` flared pinch slot + open shroud zone) holds cleanly *and* still fits future replacement tools.
+6. **Skeleton Fit-Test Strips Before Big Custom Plates**:
+   - Whenever a large plate (`> 100 g`) introduces a new custom tool cradle, comb, or snug mount, proactively offer a cheap `~15–35 g` (~20 min at `0.28 mm` draft) open-sided skeleton test strip preserving exact floor thickness, reference end walls, and just the functional cradle before printing the full plate.
+7. **Export Formats**:
    - **`.step`** is best for dragging/importing into Bambu Studio GUI (exact B-rep curves, zero mesh faceting).
    - **`.3mf`** (exported at `0.05 mm` linear / `0.1 rad` angular deflection) is required for Bambu Studio CLI arguments (`--info`, `--slice`, CLI launch), because Bambu Studio CLI rejects `.step` command-line arguments.
 
@@ -61,10 +70,20 @@ Before telling the user a part is ready to print:
 3. Inspect `renders/<name>_views.png` with `read_file` to verify geometry, orientation, cutouts, and proportions across all 6 views.
 4. Optionally run `uv run python tools/bambu_studio.py info exports/<name>.3mf` to confirm Bambu Studio parses the mesh cleanly as manifold.
 5. Fix any visual or printability issues and re-verify before handing off.
+6. **Multi-Plate Labeled Assembly Guide**: For any `>= 3`-plate modular build, generate a color-coded labeled 2D+3D assembly diagram (`renders/<project>_assembly_guide.png`) showing piece labels, orientations, and connector/clip locations at a glance.
+7. **Stage a Print-Ready Bundle**: Whenever handing off a part or multi-part batch that is ready to print, copy the exact `.step` files needed for that print into `exports/to_print/<batch_name>/` (using quantity prefixes like `1x_<part>.step` / `2x_<part>.step`) along with a concise `PRINT_NOTES.txt` (quantities, material, layer height, walls, infill, supports, and any optional parts). Pure copies are intentional so multiple parallel sessions never collide.
+
+## X2D Printer Calibration Log
+Recorded real-world fit results from this Bambu Lab X2D (`0.4 mm` hardened-steel nozzle):
+
+| Material | Feature / Joint | Clearance Used | Verified Result |
+|---|---|---|---|
+| **PLA** | `DOVETAIL_STD` bowtie keys & slide-in cradles | `0.20 mm` / flank | Snug, clean slide-in fit (verified on controller stand & remote stand) |
+| **PLA** | Thin-wall Flush Top-Rim Bridge Clips (`2.4 mm` walls) | `0.20 mm` / side (`5.2 mm` channel for `4.8 mm` paired walls) | Snug, secure snap-on fit (verified on kitchen drawer P3↔P4) |
+| **PETG** | Wall Control dovetail mounts & garage parts | *TBD (pending PETG test print)* | — |
 
 ## Ideas & Next Tweaks to Explore
 - **X2D Template `.3mf`**: Save an empty `.3mf` project from Bambu Studio with your preferred X2D machine, AMS filament slots, and process settings into `profiles/x2d_template.3mf` so headless CLI slicing (`--slice 0 --export-3mf`) inherits your exact presets cleanly.
-- **Printer Calibration Log**: Record actual measured clearances from your X2D (PLA, PETG, ABS/ASA) in this file once you print a tolerance gauge so future parts fit on the first try.
 - **Optional Future Add-ons**:
   - Organic / sculptural modeling: **Blender** + `mcp-for-blender` (`uvx mcp-for-blender`) or the **Meshy** plugin.
   - Direct printer telemetry/control: `griches/bambu-mcp` (requires LAN Only + Developer Mode on the X2D if you want MQTT write commands, which disables Bambu Cloud/Handy).
