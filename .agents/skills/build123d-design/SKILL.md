@@ -39,17 +39,28 @@ Always inspect `renders/<name>_views.png` with `read_file` before presenting the
 - If anything looks off or a warning appears, revise `models/<name>.py` and re-run Step 2 until clean.
 
 ## 4. Known `build123d` & OCCT Pitfalls
+- **Builder-mode nested function context loss (`ValueError: A face or sketch must be provided`):** `build123d`'s `Builder._get_context()` walks immediate stack frames; putting `BuildSketch` + `extrude` inside a nested helper `def` inside `with BuildPart():` can lose the active `BuildPart` context. Inline `for` loops directly inside `with BuildPart():` (or use algebra mode).
+- **Multi-body / multi-color X2D `Compound` models:** `tools/inspect_part.py` meshes each child of a `Compound` independently so touching color seams aren't falsely welded into non-manifold warnings, and preserves each child's `.color` RGB in the 6-view contact sheet.
+- **Bottom rubber-foot pocket overhang warnings:** Four `10.5 mm × 1.2 mm` corner foot pockets produce `346.2 mm²` (`86.6 mm²` each) of flat `>60°` ceiling area in `inspect_part.py`. These tiny circles bridge cleanly without supports — verify `overhang_mm2` matches the foot-pocket area before hunting for a structural overhang.
+- **Avoid giant solid wedges behind tilted walls:** When tilting pockets/backrests (`10°–15°`), follow the lean angle on the outer rear wall (`4.5–4.8 mm` thick) and add a flared `45°` anti-tip base heel (`Z = 0..12 mm`) rather than extending a vertical back wall all the way up — routinely saves 35–45% plastic and hours of print time.
 - **Scooped / filleted pocket floors (`floor_r < vertical_r`):** Filleting only 2 straight bottom edges of a `RectangleRounded` when `floor_r > corner_r` produces degenerate corner pinches and non-manifold (`Watertight=NO`) shells in OCCT. Keep `floor_r <= vertical_r - 1.2 mm` and fillet the **entire closed bottom edge loop** for a 100% watertight bowl floor (see `make_scooped_pocket` in `models/lib/kitchen_drawer.py`).
 - **`Compound` node reuse (`anytree.TreeError`):** Calling `.move()` on the same `Part` instance twice inside `Compound(children=...)` raises `TreeError: Cannot add node Part multiple times as child`. Always construct a fresh `Part` per instance (or `copy.copy(part)`) before moving.
 - **Stepped boolean cutouts & hidden roof overhangs:** When subtracting a lower notch/cradle right next to a taller feature (e.g., a bolster rail next to a taller blade comb), never let the lower cutter overlap horizontally into the taller solid unless its `z_top` clears `max_Z + 4 mm` — otherwise it carves a tiny horizontal ceiling overhang inside the tall wall.
 - **`Plane.XZ` normal direction:** `Plane.XZ` has normal `(0, -1, 0)` (`-Y`), so `Plane.XZ.offset(-y0)` sits at `Y = +y0` and `extrude(amount=-length)` extrudes toward `+Y`. Verify axis direction in a 1-liner if uncertain.
 - **Rim clip / sub-bin interference:** When using flush top-rim bridge clips (`models/lib/kitchen_drawer.py`), verify clip notches sit on open wall spans (clear of internal dividers) and any removable drop-in sub-bins stop below `H - clip_leg_drop`.
 
-## 5. Skeleton Fit-Test Strip Pattern (For New Custom Tool Cradles)
-Before printing a `> 100 g` plate containing a brand-new custom cradle, comb, or snug mount, build a companion `models/<name>_test.py` (`~15–35 g`, ~20 min at `0.28 mm` draft):
-- Keep the **exact floor thickness** (`Z`) and **exact internal length/width reference walls** so the user can drop the real tool in and test length, shroud/handle clearance, and vertical height clearance directly in place.
-- Leave the non-functional side walls open (low `6 mm` base lip rails) to save filament and make side-on clearance inspection effortless.
-- Once verified, port the exact cradle constants into the production plate script.
+## 5. Fast Fit-Test Strips & Digital Assembly Verification
+### Fit-Test Gauges & Skeleton Strips
+Before printing a `> 100 g` plate containing a brand-new custom cradle, comb, or snug mount, build a companion `models/<name>_test.py`:
+- **Flat slot/dovetail gauges (`~10–15 g`, ~15–20 min at `0.24 mm` draft):** Keep height to **`4.0 mm`**, add a `0.5 mm` bottom bed chamfer so elephant's foot doesn't skew fit, and **never use tiny debossed `Text`** (which explodes triangle counts and slows top layers to 5–6 min/layer) — use simple **through-hole pips** (`1 hole` vs `2 holes`) to mark clearance variants. Note that a `4 mm` dovetail always feels slightly rockier than a tall rail; verify fit via an outward pull-test engaging the angled flanks.
+- **Skeleton cradle strips (`~15–35 g`, ~20 min at `0.28 mm` draft):** Keep the **exact floor thickness** (`Z`) and **exact internal length/width reference walls** while leaving non-functional side walls open (`6 mm` base lip rails) for side-on clearance inspection.
+- Once verified, import the shared dimension constants directly into the production script so test and production never drift.
+
+### Digital Multi-Part Interference Check (`0.000 mm³`)
+Whenever designing an adapter, add-on, or multi-plate interlocking system that mates to existing models:
+1. Instantiate the actual `build()` functions of every mating part in a scratch verification script (plus phantom `Box` envelopes for real devices like keyboards, controllers, or chargers).
+2. Assert `a.intersect(b).volume == 0.0` (exact `0.000 mm³` overlap) and print `a.distance_to(b)` for every mating pair and device clearance gap.
+3. Export a combined preview STL in scratch and render a 6-view sheet with `tools/inspect_part.py` to visually confirm alignment and ergonomics before handoff.
 
 ## 6. Handoff
 1. **Stage a print-ready bundle** in `exports/to_print/<batch_name>/` containing pure copies of the exact `.step` files to print right now (prefixed with quantities like `1x_<name>.step`, `2x_<name>.step`) plus a short `PRINT_NOTES.txt` (material, layer height, walls, infill, supports, optional parts). Duplicates are intentional and git-ignored so parallel sessions stay cleanly separated.
