@@ -35,6 +35,13 @@ Status legend: `[ ]` planned · `[/]` in progress · `[x]` designed & verified
   - Wall Control CAD foundation ready: [models/lib/wall_control.py](models/lib/wall_control.py) (`WALL_CONTROL_STD`), [models/wall_control_base_plate.py](models/wall_control_base_plate.py) (`39.5 × 35.0 × 3.0 mm`, exact `3490.6 mm³` match), and system/strength notes in [docs/wall_control_system.md](docs/wall_control_system.md).
   - *Status / Next step*: Starter Wall Control pack test-printed in PLA; waiting on **PETG** filament for garage-grade prints (`4` wall loops, `20–25% gyroid`), then flesh out specific Wall Control, battery, and large-tool designs in [docs/garage_ideas.md](docs/garage_ideas.md).
 
+- [/] **BattleTech: Alpha Strike Tabletop Kit** — [docs/battletech_ideas.md](docs/battletech_ideas.md)
+  - Dedicated planning hub for Alpha Strike game-night gadgets & future terrain on the X2D:
+    - [x] **MechBay Gantry Dice Tower (Concept A)** — [models/bt_gantry_tower.py](models/bt_gantry_tower.py) (`86.0 × 103.0 × 156.0 mm`, `~236 g` PLA, `0` warnings, manifold 2-body Matte Black + Gunmetal Gray dual-nozzle, `45°` support-free baffles & chevron exit hood).
+    - [x] **Nested Hex Landing-Pad Tray** — [models/bt_gantry_tray.py](models/bt_gantry_tray.py) (`105.2 × 176.65 × 34.0 mm`, `~70 g` PLA, manifold 2-body Matte Black walls + Gunmetal beveled hex deck; `0.000 mm³` verified Play Mode docking & Travel Mode flat-nesting via [models/bt_gantry_assembly.py](models/bt_gantry_assembly.py) & [models/lib/bt_gantry.py](models/lib/bt_gantry.py)).
+    - [ ] **Dual-Color Flush Hex Token Set** (`22 mm` double-sided Red + White Heat Chips `1/2` & `3/S`, Movement/Status flip chips `JUMP/SPRINT` & `CRIT/IMMOBILE`, `28 mm` Objective Pucks `1–4`, plus pocket hex caddy).
+  - *Status / Next step*: Concept A Gantry Dice Tower + Nested Hex Tray verified & staged in `exports/to_print/bt_gantry_dice_tower/`; ready to build the **Alpha Strike Hex Token Set** next while waiting on filament.
+
 - [ ] **Pixel 9 Pro XL + Pixel Watch 3 Dual Charging Stand**
   - Combination nightstand/desk stand holding a **Pixel 9 Pro XL** phone and **Pixel Watch 3**.
   - Integrated slide-in / snap-in pockets and cable channels for off-the-shelf wireless chargers (to be selected before finalizing charger pocket dimensions).

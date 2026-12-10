@@ -90,13 +90,59 @@ def _export_build123d_shape(
 
 
 def _load_mesh_from_file(path: Path, exports_dir: Path) -> tuple[trimesh.Trimesh, dict[str, Path]]:
-    """Load a trimesh from .py, .step/.stp, .stl, or .3mf."""
+    """Load a trimesh from .py, .step/.stp, .stl, or .3mf.
+
+    For multi-body build123d Compounds (e.g. X2D dual-nozzle parts with separate
+    color bodies), each child is meshed independently so touching seams do not
+    get falsely welded into non-manifold edges, and per-face RGB colors are
+    preserved in `mesh.metadata['face_base_rgb']` for multi-color rendering.
+    """
     suffix = path.suffix.lower()
     outputs: dict[str, Path] = {}
 
     if suffix == ".py":
+        import tempfile
+        from build123d import Compound, export_stl
+
         shape = _load_python_model(path)
         outputs = _export_build123d_shape(shape, path.stem, exports_dir)
+
+        children = (
+            list(shape.children)
+            if isinstance(shape, Compound) and len(shape.children) > 1
+            else None
+        )
+        if children:
+            sub_meshes: list[trimesh.Trimesh] = []
+            face_rgb_chunks: list[np.ndarray] = []
+            all_watertight = True
+            all_winding = True
+            with tempfile.TemporaryDirectory() as td:
+                for idx, child in enumerate(children):
+                    tmp_stl = Path(td) / f"child_{idx}.stl"
+                    export_stl(child, str(tmp_stl), tolerance=0.05, angular_tolerance=0.1)
+                    cm = trimesh.load(tmp_stl, force="mesh")
+                    if isinstance(cm, trimesh.Scene):
+                        cm = trimesh.util.concatenate(
+                            [g for g in cm.geometry.values() if isinstance(g, trimesh.Trimesh)]
+                        )
+                    all_watertight = all_watertight and bool(cm.is_watertight)
+                    all_winding = all_winding and bool(cm.is_winding_consistent)
+                    sub_meshes.append(cm)
+
+                    c_rgb = np.array([0.24, 0.72, 0.56], dtype=float)
+                    if getattr(child, "color", None) is not None:
+                        col = tuple(child.color)
+                        c_rgb = np.array([float(col[0]), float(col[1]), float(col[2])], dtype=float)
+                    face_rgb_chunks.append(np.tile(c_rgb, (len(cm.faces), 1)))
+
+            mesh = trimesh.util.concatenate(sub_meshes)
+            mesh.metadata["multi_body_watertight"] = all_watertight
+            mesh.metadata["multi_body_winding"] = all_winding
+            mesh.metadata["multi_body_count"] = len(children)
+            mesh.metadata["face_base_rgb"] = np.vstack(face_rgb_chunks)
+            return mesh, outputs
+
         loaded = trimesh.load(outputs["stl"], force="mesh")
     elif suffix in {".step", ".stp"}:
         from build123d import export_stl, import_step
@@ -142,12 +188,20 @@ def analyze_mesh(mesh: trimesh.Trimesh) -> dict[str, Any]:
     fits_single = fits_volume(X2D_SINGLE_NOZZLE_MM)
     fits_dual = fits_volume(X2D_DUAL_NOZZLE_MM)
 
-    # Disconnected shell count
-    bodies = mesh.split(only_watertight=False)
-    body_count = len(bodies)
+    # Disconnected shell count (avoid trimesh repair->networkx dependency on multi-body meshes)
+    try:
+        bodies = mesh.split(only_watertight=False, repair=False)
+        body_count = len(bodies)
+    except Exception:
+        body_count = 1
+
+    is_watertight = bool(mesh.metadata.get("multi_body_watertight", mesh.is_watertight))
+    is_winding = bool(mesh.metadata.get("multi_body_winding", mesh.is_winding_consistent))
+    if "multi_body_count" in mesh.metadata:
+        body_count = int(mesh.metadata["multi_body_count"])
 
     # Volume & filament weight estimate (cm^3 -> g)
-    volume_cm3 = abs(float(mesh.volume)) / 1000.0 if mesh.is_watertight else 0.0
+    volume_cm3 = abs(float(mesh.volume)) / 1000.0 if is_watertight else 0.0
     # Typical functional print (3 walls + 15-20% gyroid) uses ~35% of solid volume
     est_pla_g_typical = round(volume_cm3 * FILAMENT_DENSITIES["PLA"] * 0.35, 1)
     est_pla_g_solid = round(volume_cm3 * FILAMENT_DENSITIES["PLA"], 1)
@@ -173,9 +227,9 @@ def analyze_mesh(mesh: trimesh.Trimesh) -> dict[str, Any]:
     overhang_pct = round((overhang_mm2 / total_area * 100.0) if total_area > 0 else 0.0, 2)
 
     warnings: list[str] = []
-    if not mesh.is_watertight:
+    if not is_watertight:
         warnings.append("Mesh is NOT watertight/manifold — check boolean operations or open shells.")
-    if not mesh.is_winding_consistent:
+    if not is_winding:
         warnings.append("Mesh face winding is inconsistent — check normals before slicing.")
     if not fits_single:
         warnings.append(
@@ -206,8 +260,8 @@ def analyze_mesh(mesh: trimesh.Trimesh) -> dict[str, Any]:
         },
         "fits_x2d_single_nozzle": fits_single,
         "fits_x2d_dual_nozzle": fits_dual,
-        "is_watertight": bool(mesh.is_watertight),
-        "is_winding_consistent": bool(mesh.is_winding_consistent),
+        "is_watertight": is_watertight,
+        "is_winding_consistent": is_winding,
         "body_count": body_count,
         "triangle_count": int(len(mesh.faces)),
         "volume_cm3": round(volume_cm3, 2),
@@ -243,6 +297,7 @@ def _render_view(
     up_hint: np.ndarray,
     title: str,
     axis_labels: tuple[str, str] | None = None,
+    face_base_rgb: np.ndarray | None = None,
 ) -> None:
     """Render an orthographic shaded view with feature-edge overlay."""
     right, up, fwd = _camera_basis(eye_dir, up_hint)
@@ -269,9 +324,13 @@ def _render_view(
     diff_fill = np.clip(vis_normals @ light_fill, 0.0, 1.0)
     intensity = np.clip(0.24 + 0.64 * diff_key + 0.18 * diff_fill, 0.0, 1.0)
 
-    # Clean Bambu-inspired teal/slate CAD shading
-    base_rgb = np.array([0.24, 0.72, 0.56])
-    face_colors = np.clip(base_rgb[None, :] * (0.35 + 0.85 * intensity[:, None]), 0.0, 1.0)
+    # Use per-body CAD colors when available, else default Bambu-inspired teal/slate shading
+    if face_base_rgb is not None and len(face_base_rgb) == len(faces):
+        base_rgb = face_base_rgb[visible]
+        face_colors = np.clip(base_rgb * (0.40 + 0.85 * intensity[:, None]), 0.0, 1.0)
+    else:
+        base_rgb = np.array([0.24, 0.72, 0.56])
+        face_colors = np.clip(base_rgb[None, :] * (0.35 + 0.85 * intensity[:, None]), 0.0, 1.0)
     # Add slight cool highlight on bright faces
     spec = np.power(diff_key, 10) * 0.22
     face_colors = np.clip(face_colors + spec[:, None], 0.0, 1.0)
@@ -335,11 +394,20 @@ def render_contact_sheet(mesh: trimesh.Trimesh, metrics: dict[str, Any], out_pat
     max_extent = float(max(mesh.extents))
     max_edge = max(max_extent / 10.0, 2.0)
     verts, faces = mesh.vertices.copy(), mesh.faces.copy()
-    if len(faces) < 12000:
+    face_base_rgb = mesh.metadata.get("face_base_rgb")
+    if len(faces) < 12000 and face_base_rgb is None:
         try:
             verts, faces = trimesh.remesh.subdivide_to_size(
                 verts, faces, max_edge=max_edge, max_iter=10
             )
+        except ValueError:
+            pass
+    elif face_base_rgb is not None and len(faces) < 12000:
+        try:
+            verts, faces, orig_idx = trimesh.remesh.subdivide_to_size(
+                verts, faces, max_edge=max_edge, max_iter=10, return_index=True
+            )
+            face_base_rgb = face_base_rgb[orig_idx]
         except ValueError:
             pass
     sub_mesh = trimesh.Trimesh(vertices=verts, faces=faces, process=False)
@@ -358,7 +426,9 @@ def render_contact_sheet(mesh: trimesh.Trimesh, metrics: dict[str, Any], out_pat
     fig.patch.set_facecolor("#ffffff")
 
     for ax, (title, eye, up_hint, labels) in zip(axes.flat, views):
-        _render_view(ax, verts, faces, face_normals, sharp_edge_pts, eye, up_hint, title, labels)
+        _render_view(
+            ax, verts, faces, face_normals, sharp_edge_pts, eye, up_hint, title, labels, face_base_rgb
+        )
 
     ext = metrics["extents_mm"]
     status = "WATERTIGHT" if metrics["is_watertight"] else "NON-MANIFOLD"
