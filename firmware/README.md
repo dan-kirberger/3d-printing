@@ -29,4 +29,4 @@ uv run python tools/flash_circuitpython.py deploy firmware/<project_name> --auto
 uv run python tools/flash_circuitpython.py deploy firmware/<project_name>
 ```
 
-See [`.agents/skills/microcontroller-gadgets/SKILL.md`](../.agents/skills/microcontroller-gadgets/SKILL.md) for verified RP2040, CircuitPython, macOS USB HID, and enclosure co-design practices.
+See [`.agents/skills/microcontroller-gadgets/SKILL.md`](../.agents/skills/microcontroller-gadgets/SKILL.md) for verified RP2040, CircuitPython, macOS USB HID, and enclosure co-design practices, and [`docs/electronics_shopping_tips.md`](../docs/electronics_shopping_tips.md) for Twin Cities local sourcing and zero-solder buying tips.

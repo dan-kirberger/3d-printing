@@ -23,7 +23,7 @@ Modular, **100% solder-free** wearable turn-signal belt gadget powered by **Circ
 
 ## 2. Formal Shopping List (100% Solder-Free BOM)
 
-> **Shipping Tip:** **DigiKey** stocks *both* **Adafruit** and **SparkFun** parts in one combined cart (often saving a second shipping fee). Otherwise, split into **Cart 1 (Adafruit)**, **Cart 2 (SparkFun)**, and **Cart 3 (Amazon)**.
+> **Shipping & Local Sourcing Tip:** See [`docs/electronics_shopping_tips.md`](electronics_shopping_tips.md) for Twin Cities, MN local walk-in options (**Micro Center St. Louis Park**, **Ax-Man**) and fast **DigiKey** (Thief River Falls, MN) 1-cart shipping tips.
 
 ### Cart 1 — Adafruit (Core Controller, Battery, Audio & On-Belt Buttons)
 
