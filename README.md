@@ -1,53 +1,70 @@
-# Bambu Lab X2D — Agentic 3D Printing Studio
+# Maker & Hardware Projects Studio (3D Printing + Microcontrollers)
 
-A parametric Python CAD (`build123d`) + visual-verification + Bambu Studio workspace tailored for the **Bambu Lab X2D** dual-nozzle printer. Designed for AI-assisted design iteration with Antigravity (see [AGENTS.md](AGENTS.md) and `.agents/skills/`).
+An AI-assisted maker workspace combining **parametric Python CAD (`build123d`)** for a **Bambu Lab X2D** dual-nozzle 3D printer with **microcontroller & CircuitPython gadget firmware** (RP2040 USB HID devices, custom electronics, and 3D-printed enclosures). Configured for seamless collaboration with Antigravity (see [AGENTS.md](AGENTS.md) and `.agents/skills/`).
 
 ## Quickstart (macOS & Windows)
 
-1. Install [uv](https://docs.astral.sh/uv/) and **Bambu Studio**.
-2. Clone this repo and install the Python 3.12 CAD environment:
+1. Install [uv](https://docs.astral.sh/uv/) (and **Bambu Studio** for 3D printing).
+2. Clone this repo and sync the Python 3.12 environment:
    ```bash
    uv sync
    ```
-3. Build, check printability, and render the sample parametric part:
-   ```bash
-   uv run python tools/inspect_part.py models/desk_cable_clip.py
-   ```
-   This generates:
-   - `exports/desk_cable_clip.step` — native B-rep CAD (drag-and-drop into Bambu Studio)
-   - `exports/desk_cable_clip.3mf` — high-res 3MF (for Bambu Studio CLI or double-click)
-   - `exports/desk_cable_clip.stl` — backup STL mesh
-   - `renders/desk_cable_clip_views.png` — 6-view shaded contact sheet with mm axes and X2D diagnostics
 
-## Bambu Studio Helper
-
+### 3D Printing (`models/` + Bambu Lab X2D)
+Build, verify printability, and render a 6-view inspection sheet for any parametric part:
 ```bash
-# Inspect mesh metadata via Bambu Studio CLI
+uv run python tools/inspect_part.py models/desk_cable_clip.py
+```
+Outputs (git-ignored):
+- `exports/<name>.step` — native B-rep CAD (preferred for Bambu Studio GUI drag-and-drop)
+- `exports/<name>.3mf` — high-res 3MF (for Bambu Studio CLI or double-click)
+- `exports/<name>.stl` — backup STL mesh
+- `renders/<name>_views.png` — 6-view shaded contact sheet with mm axes and X2D diagnostics
+
+Bambu Studio helper:
+```bash
 uv run python tools/bambu_studio.py info exports/desk_cable_clip.3mf
-
-# Open in Bambu Studio GUI (macOS LaunchServices or local Windows shell)
 uv run python tools/bambu_studio.py open exports/desk_cable_clip.3mf
-
-# Headless CLI slicing (works best with a .3mf containing embedded X2D presets)
 uv run python tools/bambu_studio.py slice exports/desk_cable_clip.3mf --arrange --orient
 ```
+
+### Microcontroller Gadgets (`firmware/` + CircuitPython)
+Flash CircuitPython, install matching Adafruit libraries, and deploy firmware to boards like the Waveshare RP2040-Zero-M:
+```bash
+# Check connected RPI-RP2 bootloader, CIRCUITPY drive, and serial ports
+uv run python tools/flash_circuitpython.py status
+
+# Auto-flash CircuitPython + install libs + deploy code.py
+uv run python tools/flash_circuitpython.py deploy firmware/t300rs_pedals --auto-flash
+
+# Fast subsequent code.py deploys
+uv run python tools/flash_circuitpython.py deploy firmware/t300rs_pedals
+```
+Downloaded `.uf2` images and CircuitPython library bundles are cached locally in `.cache/circuitpython/` (git-ignored).
 
 ## Workspace Structure
 
 ```text
-├── AGENTS.md                         # Bambu X2D specs, FDM tolerances, workflow rules
-├── pyproject.toml                    # Python 3.12 + build123d/trimesh/matplotlib deps
+├── AGENTS.md                                       # Hardware profiles, FDM tolerances, workflow rules
+├── MODELS.md                                       # Tracked 3D print design backlog & status index
+├── pyproject.toml                                  # Python 3.12 + build123d/trimesh/matplotlib deps
 ├── tools/
-│   ├── inspect_part.py               # STEP/3MF/STL export + X2D printability + 6-view render
-│   └── bambu_studio.py               # Cross-platform Bambu Studio CLI & GUI helper
+│   ├── inspect_part.py                             # STEP/3MF/STL export + X2D printability + 6-view render
+│   ├── bambu_studio.py                             # Cross-platform Bambu Studio CLI & GUI helper
+│   └── flash_circuitpython.py                      # Cross-platform CircuitPython flash & deploy helper
 ├── .agents/skills/
-│   ├── build123d-design/SKILL.md     # Parametric CAD + visual verification skill
-│   └── bambu-x2d-slicing/SKILL.md    # Bambu Studio & X2D dual-nozzle slicing skill
-├── models/
-│   └── desk_cable_clip.py            # Parametric build123d scripts (tracked in Git)
-├── exports/                          # Generated STEP/3MF/STL exports (git-ignored)
-└── renders/                          # Generated 6-view PNGs (git-ignored)
+│   ├── build123d-design/SKILL.md                   # Parametric CAD + visual verification skill
+│   ├── bambu-x2d-slicing/SKILL.md                  # Bambu Studio & X2D dual-nozzle slicing skill
+│   ├── custom-fit-workflow/SKILL.md                # Layout mockups, measurement intake & fit-tests
+│   ├── microcontroller-gadgets/SKILL.md            # RP2040, CircuitPython, macOS USB HID & case co-design
+│   └── workspace-publish/SKILL.md                  # Print staging, Google Drive archiving & safe Git publish
+├── models/                                         # Parametric build123d CAD scripts & shared lib/
+├── firmware/                                       # Self-contained microcontroller projects (manifest + code)
+│   └── t300rs_pedals/                              # Thrustmaster T300RS pedals -> USB-C HID (RP2040-Zero-M)
+├── docs/                                           # Project idea hubs & mechanical reference notes
+├── exports/                                        # Generated STEP/3MF/STL exports & to_print/ (git-ignored)
+└── renders/                                        # Generated 6-view PNGs & assembly guides (git-ignored)
 ```
 
-### Syncing Exports Across Machines (Google Drive)
-`exports/` and `renders/` are git-ignored so GitHub stays lightweight with only text code, tooling, and skills (while parametric scripts in `models/*.py` stay version-controlled). To share or archive exported `.step`/`.3mf` files across machines, symlink `exports/` to a Google Drive folder or pass `--exports-dir` to `tools/inspect_part.py`.
+### Keeping GitHub Lightweight
+`exports/`, `renders/`, `import/`, and `.cache/` are git-ignored so GitHub stays fast and clean with source code, parametric CAD scripts, firmware, tooling, and skills. Visual renders, mockups, and milestone exports are archived in Google Drive.

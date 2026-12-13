@@ -1,0 +1,31 @@
+# Microcontroller & Hardware Gadgets (`firmware/`)
+
+Self-contained firmware projects for small USB HID devices, sensors, and custom electronics — often paired with 3D-printed enclosures in [`models/`](../models/).
+
+## Projects
+
+| Project | Board | Description | Status |
+|---|---|---|---|
+| [t300rs_pedals](t300rs_pedals/) | Waveshare RP2040-Zero-M | Driverless USB-C HID foot-pedal keyboard adapter for Thrustmaster T300RS 2-pedal unit (CircuitPython) | Verified working (`Return` / `Escape` test); 3D-printed case next |
+
+## Standard Project Layout
+
+Each gadget lives in `firmware/<project_name>/` with:
+- `manifest.json` — Target `board` ID, required CircuitPython `libs`, and `files` to deploy.
+- `code.py` — Main CircuitPython script (plus optional `boot.py`).
+- `README.md` — Verified wiring table, keybinds/modes, and tuning notes.
+
+## Quick Commands
+
+```bash
+# Check connected RPI-RP2 / CIRCUITPY drives and serial ports
+uv run python tools/flash_circuitpython.py status
+
+# First-time flash (CircuitPython UF2 + libraries + code.py)
+uv run python tools/flash_circuitpython.py deploy firmware/<project_name> --auto-flash
+
+# Fast code-only redeploy
+uv run python tools/flash_circuitpython.py deploy firmware/<project_name>
+```
+
+See [`.agents/skills/microcontroller-gadgets/SKILL.md`](../.agents/skills/microcontroller-gadgets/SKILL.md) for verified RP2040, CircuitPython, macOS USB HID, and enclosure co-design practices.

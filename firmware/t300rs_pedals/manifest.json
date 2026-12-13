@@ -1,0 +1,10 @@
+{
+  "name": "T300RS Pedals USB-C HID",
+  "board": "waveshare_rp2040_zero",
+  "libs": [
+    "adafruit_hid"
+  ],
+  "files": [
+    "code.py"
+  ]
+}
