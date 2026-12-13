@@ -2,7 +2,8 @@
 
 Firmware workspace for Bart Simpson's **"Tactical Pants Retaining System"** (3-piece arrow-contoured belt turn signals with wireless 433 MHz keyfob, on-belt tactile buttons, and authentic *tick-tock* relay audio).
 
-- **Full Project Plan & Zero-Solder Shopping List:** [`docs/belt_turn_signals.md`](../../docs/belt_turn_signals.md)
+- **Architecture & Wiring Spec:** [`docs/belt_turn_signals.md`](../../docs/belt_turn_signals.md)
+- **Zero-Solder Shopping List (Google Doc):** [Belt Turn Signals — Shopping List](https://docs.google.com/document/d/105Yl49WWmSftKZVq24RxR7ylrOwSwmo91eyu2KpexBo/edit)
 - **Target Board:** `Adafruit RP2040 Prop-Maker Feather` (`PID 5768`, CircuitPython board ID `adafruit_feather_rp2040_prop_maker`)
 - **Status:** Waiting on hardware parts order; `code.py` and synthesized `tick.wav` / `tock.wav` will be added for desk bench-testing as soon as parts arrive.
 
