@@ -1,0 +1,14 @@
+{
+  "name": "Belt Turn Signals (Bart's Tactical Pants Retaining System)",
+  "board": "adafruit_feather_rp2040_prop_maker",
+  "libs": [
+    "neopixel",
+    "adafruit_bus_device",
+    "adafruit_seesaw",
+    "adafruit_neokey",
+    "adafruit_lis3dh"
+  ],
+  "files": [
+    "code.py"
+  ]
+}

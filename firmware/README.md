@@ -7,6 +7,7 @@ Self-contained firmware projects for small USB HID devices, sensors, and custom 
 | Project | Board | Description | Status |
 |---|---|---|---|
 | [t300rs_pedals](t300rs_pedals/) | Waveshare RP2040-Zero-M | Driverless USB-C HID foot-pedal keyboard adapter for Thrustmaster T300RS 2-pedal unit (CircuitPython) | Verified working (`Return` / `Escape` test); 3D-printed case next |
+| [belt_turn_signals](belt_turn_signals/) | Adafruit RP2040 Prop-Maker Feather | Bart's "Tactical Pants Retaining System" — 100% solder-free 3-piece belt turn signals w/ 433 MHz keyfob, on-belt controls & *tick-tock* audio ([Shopping List & Plan](../docs/belt_turn_signals.md)) | Shopping list & architecture locked; waiting on parts |
 
 ## Standard Project Layout
 
