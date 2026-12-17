@@ -30,17 +30,12 @@ from typing import Iterable
 
 from build123d import (
     Align,
-    Axis,
     Box,
     BuildPart,
     BuildSketch,
-    Cylinder,
     Locations,
-    Mode,
     Part,
     Plane,
-    Polygon,
-    Rectangle,
     RectangleRounded,
     chamfer,
     extrude,

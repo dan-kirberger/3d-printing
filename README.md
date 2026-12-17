@@ -66,5 +66,21 @@ Downloaded `.uf2` images and CircuitPython library bundles are cached locally in
 └── renders/                                        # Generated 6-view PNGs & assembly guides (git-ignored)
 ```
 
+### Testing & Automated Validation (CI)
+Run the same checks locally that GitHub Actions runs on every pull request:
+```bash
+# Lint Python tooling, shared CAD libraries, and tests
+uv run ruff check .
+
+# Fast unit tests (inspect_part, shared libs, validator, firmware manifests)
+uv run pytest -m "not slow and not network"
+
+# Full pytest suite including end-to-end CAD export/render & assembly fit checks
+uv run pytest
+
+# Build & printability validation across all models/*.py (or pass --changed-from origin/main)
+uv run python tools/validate_models.py
+```
+
 ### Keeping GitHub Lightweight
 `exports/`, `renders/`, `import/`, and `.cache/` are git-ignored so GitHub stays fast and clean with source code, parametric CAD scripts, firmware, tooling, and skills. Visual renders, mockups, and milestone exports are archived in Google Drive.
