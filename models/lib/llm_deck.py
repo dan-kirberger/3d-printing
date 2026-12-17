@@ -151,7 +151,9 @@ class LlmDeckConfig:
     base_detent_r: float = 0.55      # Tactile snap-detent protrusion depth
     base_detent_len: float = 5.0     # Snap-detent bump length along Y
     base_top_inset: float = 4.0      # Narrower top width inset from outer wall
-    feather_pcb_l: float = 52.1      # Y length along rear-to-front (USB-C exits rear wall)
+    feather_pcb_l: float = 52.1      # Tray wall length; the front stop sets the PCB position
+    feather_board_l: float = 50.8    # Bare PCB length (adafruit_5768.step)
+    feather_end_clear: float = 0.2   # Gap at each end between PCB and front stop / rear wall
     feather_pcb_w: float = 22.8      # X width
     feather_standoff_h: float = 2.0  # Under-board clearance for SMD components
     feather_x: float = -46.2         # Far left (looking head-on), cleanly inside left flex slot!

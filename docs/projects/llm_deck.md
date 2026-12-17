@@ -5,18 +5,17 @@ USB-C desk console for an LLM coding app: OLED session counter, two alarm domes 
 > **Note from the author:** this is the generic version. Personalizations (the specific app it connects to, logo, images) live in my private "shared" project, at `D:\t3\shared\` on the Windows machine. Read them there, and keep those names and images out of this repo, including commits, issues, and PRs.
 
 ## Start here
-**As of 2026-12-16:** v3.2 is designed and simulated. No v3.x part has been printed. The last print was v2, which was abandoned.
+**As of 2026-12-17:** the v3.2 faceplate, knob, and base are printed and hand-assembled with all three boards and both cables. The shell and domes are not printed.
 
 **Next steps, in order**
-1. Print the faceplate, knob, and base first (about `30 g`). They test the encoder mount that failed in v2 and need no LED strip.
-2. Measure the LED strip (see Open questions). If it differs, change `strip_w` / `strip_stack_t` / `strip_space_t` in `models/lib/llm_deck.py` and rebuild the shell.
-3. Print the shell and domes, then assemble using section 5 of the reference doc.
-4. Hook up the real app with `firmware/llm_deck/electron_bridge.ts`.
+1. Measure the LED strip (see Open questions). If it differs, change `strip_w` / `strip_stack_t` / `strip_space_t` in `models/lib/llm_deck.py` and rebuild the shell.
+2. Print the shell and domes, then assemble using section 5 of the reference doc.
+3. Hook up the real app with `firmware/llm_deck/electron_bridge.ts`.
 
 **What works today**
 - Electronics bench test (Feather, OLED, encoder) over USB: verified on hardware, before the rename. The renamed boot screen has not been flashed.
 - OLED window and pin spacing: verified with the printed `models/llm_deck_oled_test.py` coupon.
-- Enclosure v3.2: simulated only.
+- Enclosure v3.2: front parts printed and assembled (see History). Shell and domes: simulated only.
 
 **In progress**
 - v3.2 and the simulator improvements are on branch `feat/llm-deck-v3.2`. Check whether its PR has merged.
@@ -44,12 +43,13 @@ Expected simulation result: no failures, and one deliberate warning (the knob pu
 
 ## Open questions
 - **LED strip size.** The design assumes `10.0 mm` wide and `1.9 mm` thick overall; the shell lips leave `2.2 mm`.
-- **Encoder mount.** Is the knob click solid with the sled bracing the board? Fallback: if the encoder came with an M7 panel nut, clamp it to the faceplate. There is `4.4 mm` between faceplate and knob, or `2.9 mm` with the knob pressed. Measure the nut first.
-- **Knob fit.** The bore has `0.20 mm` total clearance on the D-shaft. Never confirmed on a print.
+- **Faceplate feel with the shell on.** It is loose on the bare sled, and the whole front flexes a little on a knob press. The simulation gives `0.2 mm` of play once the shell is on; confirm on the print before adding any clip.
+- **Cable slack.** The Feather-OLED cable bows out past the tray wall, where the shell could catch it. The OLED-encoder cable shows through the floor opening under the faceplate.
+- **Knob fit.** The bore has `0.20 mm` total clearance on the D-shaft. It went on; grip is not reported.
 - **Spring feel.** Feather latch, rear detents, and dome twist (`dome_nub_bite`, `0.15 mm`) are calculated only.
 
 ## History
-### v3.2 — 2026-12-16 — designed, simulated
+### v3.2 — 2026-12-16 — front parts printed 2026-12-17
 - **Why:** a review of v3.1 found faults the simulator had passed, because the spec never asked about them.
 - **Changed:**
   - Feather latch was fused to the board ledge. Split the ledge and made the latch a free `16 mm` beam with a deeper tooth.
@@ -59,6 +59,10 @@ Expected simulation result: no failures, and one deliberate warning (the knob pu
   - Domes lifted straight out. Added a drop-in + twist lock.
   - Only the two rear corners kept the sled in the shell when lifted. Added front ears.
   - Removed the `RESET` pinhole: it missed the board, and the buttons press downward.
+- **Result (printed, from user report and photos):** faceplate, knob, and base assembled with no visible breakage. All boards fit, both `50 mm` cables reach, and the USB-C port lines up with its opening. Fitting the encoder's panel nut secured it much better than the cradle alone. The unit runs over USB, and the knob clicks with the nut fitted.
+- **Problems (printed):** the Feather slides `1-2 mm` when the USB cable is pushed or pulled. Assembly order was not obvious: the user could not tell what snaps and what slides.
+- **Fixed in CAD 2026-12-17, not printed:** the Feather's front stop was sized for PCB plus USB-C overhang, but the connector passes through the wall opening. Moved the stop back `1.2 mm`, cutting play from `1.6` to `0.4 mm`. The printed base can take a `1.2 mm` shim between the board's front edge and the stop instead of a reprint.
+- **Simulator:** added `max_play_mm` to retention checks. The old check only asked whether a part was blocked within `1.5 mm`, so it passed this.
 
 ### v3.1 — 2026-12-16 — designed, simulated, not printed
 - **Why:** first pass through the assembly simulator with real Adafruit STEP files.
@@ -82,6 +86,7 @@ Four faults got past static overlap checks in v1 and prompted the simulator (iss
 ## Decisions
 - **No small printed snap tabs.** v2 proved they break. Trap parts between two larger pieces instead.
 - **Springs bend in the XY plane**, never across print layers.
+- **Use the encoder's panel nut.** Confirmed on the v3.2 print; the sled braces are now a backup.
 - **Sled + slide-over shell:** wiring happens on an open desk.
 - **Twist-lock domes:** `0.20 mm` per side is a slip fit on this printer, and the domes should still come off for LED access.
 - **No reset pinhole:** holding the knob while plugging in recovers the board.
@@ -93,4 +98,5 @@ Four faults got past static overlap checks in v1 and prompted the simulator (iss
 - Typed-in spring dimensions prove nothing about the CAD. Link each one with `root_center`.
 - Model the real assembly order, including wires and parts that ride along on a carrier.
 - Use the vendor's STEP file, not reseller dimensions.
+- "Blocked" is not "snug". Set `max_play_mm` on every captured part.
 - Print the riskiest small parts before the big ones.

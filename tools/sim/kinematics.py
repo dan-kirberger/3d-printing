@@ -46,6 +46,7 @@ RIGID_CLASH_THRESHOLD_MM3: float = 0.1
 SEATED_CLASH_THRESHOLD_MM3: float = 0.05
 DETENT_MIN_DEFAULT_MM3: float = 0.05
 RETENTION_BLOCK_THRESHOLD_MM3: float = 0.05
+PLAY_STEP_MM: float = 0.1
 BBOX_OVERLAP_EPS: float = 1e-7
 _BROAD_PHASE_MIN_SOLIDS = 4  # Boards with at least this many candidate solids get a box pre-check
 _ZERO_VEC3: Vec3 = (0.0, 0.0, 0.0)
@@ -793,6 +794,47 @@ def _probe_axis_overlap(
     return total
 
 
+def _free_travel(
+    part_idx: _IndexedShape,
+    obstacles: dict[str, _IndexedShape],
+    unit_axis: Vec3,
+    limit_mm: float,
+) -> float:
+    """Distance the part can move before touching something (PLAY_STEP_MM resolution)."""
+    for k in range(1, math.ceil(limit_mm / PLAY_STEP_MM - 1e-9) + 1):
+        overlap = _probe_axis_overlap(part_idx, obstacles, unit_axis, k * PLAY_STEP_MM)
+        if overlap > RETENTION_BLOCK_THRESHOLD_MM3:
+            return round((k - 1) * PLAY_STEP_MM, 4)
+    return limit_mm
+
+
+def _measure_play(
+    check: RetentionCheck,
+    part_idx: _IndexedShape,
+    obstacles: dict[str, _IndexedShape],
+) -> dict[str, float]:
+    """Free travel per axis, with opposite directions summed into one `a/b` entry."""
+    limit = max(check.probe_distances_mm)
+    travel = [
+        (u, _free_travel(part_idx, obstacles, u, limit))
+        for u in (_normalize_vec3(a) for a in check.axes)
+    ]
+    play: dict[str, float] = {}
+    used: set[int] = set()
+    for i, (u, dist) in enumerate(travel):
+        if i in used:
+            continue
+        label, total = _format_axis(u), dist
+        for j in range(i + 1, len(travel)):
+            v, other = travel[j]
+            if j not in used and sum(a * b for a, b in zip(u, v, strict=True)) < -0.9999:
+                used.add(j)
+                label, total = f"{label}/{_format_axis(v)}", dist + other
+                break
+        play[label] = round(total, 3)
+    return play
+
+
 def _detent_fine_probe_distances(probe_distances: list[float]) -> list[float]:
     """Generate intermediate probe distances to avoid stepping over narrow snap detents."""
     max_d = max(probe_distances)
@@ -904,7 +946,11 @@ def run_retention(spec: AssemblySpec, report: SimulationReport) -> None:
             }
 
         all_passed = not failed_axes
-        status = CheckStatus.PASS if all_passed else CheckStatus.FAIL
+        play: dict[str, float] = {}
+        if all_passed and check.mode == "assert_blocked" and check.max_play_mm is not None:
+            play = _measure_play(check, part_idx, obstacles)
+        loose = {ax: d for ax, d in play.items() if d > check.max_play_mm + 1e-6}
+        status = CheckStatus.PASS if all_passed and not loose else CheckStatus.FAIL
         label_prefix = f"{check.label}: " if check.label else ""
 
         if check.mode == "assert_blocked":
@@ -955,6 +1001,11 @@ def run_retention(spec: AssemblySpec, report: SimulationReport) -> None:
                     f"(expected free release)."
                 )
 
+        if play:
+            msg += " Play: " + ", ".join(f"{ax} {d:.1f} mm" for ax, d in play.items()) + "."
+            if loose:
+                msg += f" Too loose along {', '.join(loose)} (limit {check.max_play_mm:g} mm)."
+
         report.checks.append(
             CheckResult(
                 category="retention",
@@ -968,6 +1019,7 @@ def run_retention(spec: AssemblySpec, report: SimulationReport) -> None:
                     "obstacles": sorted(obstacles.keys()),
                     "axes": axis_results,
                     "failed_axes": failed_axes,
+                    "play_mm": play,
                 },
             )
         )

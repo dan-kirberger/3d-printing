@@ -97,10 +97,11 @@ Newline-delimited JSON over `usb_cdc.data` (115200 nominal baud; USB CDC runs at
 **Assembly**
 1. Bow the LED strip slightly and press it up past the lips inside the shell: LEDs toward the deck, lead end on the left seen from the front. Let the leads hang out the open back.
 2. Slip the Feather's right edge under the fixed lip, then press the left edge down past the latch.
-3. Press the OLED and encoder into the faceplate, connect both STEMMA QT cables, and dock the faceplate on the front of the sled.
-4. With the sled behind the shell, screw the strip leads into `5V` / `NEO` / `GND`. Leave about `120 mm` of lead (`65 mm` is the bare minimum).
-5. Slide the sled forward until both rear detents click, then press on the knob.
-6. Drop each dome in with its tabs in the notches and twist clockwise about `35°` until it clicks and stops. Twist back to remove.
+3. Set the OLED on its four faceplate pins. Put the encoder in its cradle and tighten its panel nut from the front. Connect both STEMMA QT cables.
+4. With the sled behind the shell, screw the strip leads into `5V` / `NEO` / `GND` before the faceplate covers the terminals. Leave about `120 mm` of lead (`65 mm` is the bare minimum).
+5. Rest the faceplate on the front of the sled, leaning back against the two outer posts. **Nothing snaps here;** it stays loose until the shell holds it. Tuck the cables inside the tray walls.
+6. Hold the faceplate against the sled and slide both forward into the shell until the two rear detents click. Press on the knob.
+7. Drop each dome in with its tabs in the notches and twist clockwise about `35°` until it clicks and stops. Twist back to remove.
 
 **Not measured yet:** the simulation assumes the strip is `10.0 mm` wide and `1.9 mm` tall in total. Check the real strip before printing the shell; the lips leave `2.2 mm`.
 
