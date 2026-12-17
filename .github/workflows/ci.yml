@@ -89,6 +89,13 @@ jobs:
       - name: Run CAD integration tests
         run: uv run pytest -m "slow" -v
 
+      - name: Run assembly simulation checks
+        run: |
+          uv run python tools/simulate_assembly.py \
+            --all \
+            --no-video \
+            --markdown-summary "$GITHUB_STEP_SUMMARY"
+
       - name: Validate changed CAD models (Pull Request)
         if: github.event_name == 'pull_request'
         run: |

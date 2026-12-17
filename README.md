@@ -50,6 +50,10 @@ Downloaded `.uf2` images and CircuitPython library bundles are cached locally in
 ├── pyproject.toml                                  # Python 3.12 + build123d/trimesh/matplotlib deps
 ├── tools/
 │   ├── inspect_part.py                             # STEP/3MF/STL export + X2D printability + 6-view render
+│   ├── simulate_assembly.py                        # Declarative assembly simulator CLI (single & --all CI mode)
+│   ├── sim/                                        # Kinematics, 6-DOF retention, cables, report & video renderers
+│   ├── fetch_cad_part.py                           # SHA-256 verified vendor STEP CAD fetcher & local cache
+│   ├── validate_models.py                          # Batch build, watertightness & X2D fit validator for CI
 │   ├── bambu_studio.py                             # Cross-platform Bambu Studio CLI & GUI helper
 │   └── flash_circuitpython.py                      # Cross-platform CircuitPython flash & deploy helper
 ├── .agents/skills/
@@ -59,6 +63,7 @@ Downloaded `.uf2` images and CircuitPython library bundles are cached locally in
 │   ├── microcontroller-gadgets/SKILL.md            # RP2040, CircuitPython, macOS USB HID & case co-design
 │   └── workspace-publish/SKILL.md                  # Print staging, Google Drive archiving & safe Git publish
 ├── models/                                         # Parametric build123d CAD scripts & shared lib/
+├── tests/                                          # Pytest unit, CAD integration & assembly regression suites
 ├── firmware/                                       # Self-contained microcontroller projects (manifest + code)
 │   └── t300rs_pedals/                              # Thrustmaster T300RS pedals -> USB-C HID (RP2040-Zero-M)
 ├── docs/                                           # Project idea hubs & mechanical reference notes
@@ -80,6 +85,13 @@ uv run pytest
 
 # Build & printability validation across all models/*.py (or pass --changed-from origin/main)
 uv run python tools/validate_models.py
+
+# Programmatic assembly simulation across all ASSEMBLY_SPEC models (or a single assembly with --video)
+uv run python tools/simulate_assembly.py --all --no-video
+uv run python tools/simulate_assembly.py models/bt_gantry_assembly.py --video
+
+# List or fetch verified off-the-shelf vendor STEP CAD parts
+uv run python tools/fetch_cad_part.py --list
 ```
 
 ### Keeping GitHub Lightweight

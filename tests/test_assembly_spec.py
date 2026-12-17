@@ -676,3 +676,60 @@ def test_bt_gantry_assembly_spec_is_valid_and_matches_play_mode_docking() -> Non
     # Metadata must serialize cleanly to JSON
     meta_json = json.dumps(spec.to_metadata_dict())
     assert "bt_gantry_play_assembly" in meta_json
+
+
+def test_discover_assembly_specs_and_cli_all_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Real workspace discovery should find bt_gantry_assembly.py and skip non-spec assemblies
+    real_specs = simulate_assembly.discover_assembly_specs()
+    real_names = [p.name for p in real_specs]
+    assert "bt_gantry_assembly.py" in real_names
+    assert "kitchen_drawer_assembly.py" not in real_names
+
+    # Synthetic directory discovery + --all + --markdown-summary
+    (tmp_path / "good_assembly.py").write_text(
+        "from models.lib.assembly_spec import AssemblySpec, PartSpec\n"
+        "ASSEMBLY_SPEC = AssemblySpec(name='batch_good', parts=(PartSpec(id='p1', builder=lambda: None),))\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "factory_assembly.py").write_text(
+        "from models.lib.assembly_spec import AssemblySpec, PartSpec\n"
+        "def build_assembly_spec():\n"
+        "    return AssemblySpec(name='batch_factory', parts=(PartSpec(id='p1', builder=lambda: None),))\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "plain_assembly.py").write_text("def build(): return None\n", encoding="utf-8")
+    (tmp_path / "standalone_part.py").write_text("ASSEMBLY_SPEC = None\n", encoding="utf-8")
+
+    discovered = simulate_assembly.discover_assembly_specs(tmp_path)
+    assert [p.name for p in discovered] == ["factory_assembly.py", "good_assembly.py"]
+
+    monkeypatch.setattr(simulate_assembly, "discover_assembly_specs", lambda: discovered)
+    md_out = tmp_path / "summary.md"
+    rc = simulate_assembly.main(
+        ["--all", "--no-video", "--checks", "snap_fits", "--json", "--markdown-summary", str(md_out)]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    payload = json.loads(captured.out)
+    assert payload["total"] == 2
+    assert payload["failed"] == 0
+    assert [a["assembly_name"] for a in payload["assemblies"]] == ["batch_factory", "batch_good"]
+
+    md_text = md_out.read_text(encoding="utf-8")
+    assert "batch_factory" in md_text
+    assert "batch_good" in md_text
+
+    # Add a failing assembly and verify --all exits 1
+    (tmp_path / "bad_assembly.py").write_text(
+        "from models.lib.assembly_spec import AssemblySpec\n"
+        "ASSEMBLY_SPEC = AssemblySpec(name='', parts=())\n",
+        encoding="utf-8",
+    )
+    all_with_bad = [tmp_path / "bad_assembly.py", *discovered]
+    monkeypatch.setattr(simulate_assembly, "discover_assembly_specs", lambda: all_with_bad)
+    rc_fail = simulate_assembly.main(["--all", "--no-video", "--checks", "snap_fits"])
+    captured_fail = capsys.readouterr()
+    assert rc_fail == 1
+    assert "Batch Summary: 3 assembly(ies) simulated | 2 OK | 1 FAIL" in captured_fail.out

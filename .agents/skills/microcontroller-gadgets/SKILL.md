@@ -119,3 +119,22 @@ Before drafting a case in `models/`:
 - **Cable Strain Relief:** Add built-in pinch channels or zip-tie anchors for external cables — especially when a stock plug latch was trimmed or sits near feet/desk edges.
 - **Serviceability & Visual Access:** Decide upfront on toolless snap/slide lid vs. M3 screws, external `BOOT`/`RESET` access (pinholes or integrated flex-buttons), and a light-pipe/peephole for the onboard RGB status LED.
 - **Test-Print Small Interfaces First:** Print a quick fit-test slice for USB-C port cutouts, PCB retention rails, or snap clips before printing the full enclosure.
+
+---
+
+## 6. Official Vendor STEP Models & Port/Cable Verification
+
+Avoid hand-guessing PCB outlines, mounting holes, OLED viewports, encoder shaft heights, or connector keep-outs when official vendor CAD exists:
+- **Verified Hardware Registry (`models/lib/vendor_parts.json`):** Stores exact PCB dimensions, mounting holes, display viewports, actuation datums, and per-port plug keep-out boxes (e.g., `adafruit_5768`, `adafruit_938`, `adafruit_5880`, `adafruit_4980`, `waveshare_rp2040_zero`).
+- **Fetch & Cache Official `.step` Models (`tools/fetch_cad_part.py`):**
+  ```bash
+  uv run python tools/fetch_cad_part.py --list
+  uv run python tools/fetch_cad_part.py --info adafruit_938
+  uv run python tools/fetch_cad_part.py adafruit_5768
+  ```
+  Downloads SHA-256-verified vendor `.step` files into git-ignored `import/vendor_cad/` (offline simulations automatically fall back to exact-envelope proxy solids via `build_proxy_solid()`).
+- **Automated Port Keep-Out & 3D Cable Slack Checks (`tools/simulate_assembly.py`):** Declare placed boards as `HardwareRef` entries with `active_ports` and internal harnesses (such as `50 mm` STEMMA QT cables) as `CableSpec` entries in `ASSEMBLY_SPEC`, then run:
+  ```bash
+  uv run python tools/simulate_assembly.py models/<project>_assembly.py --checks cables
+  ```
+  Catches blocked USB-C / STEMMA QT plug boots (`0.000 mm³` keep-out clash) and under-length harnesses before printing a single gram of plastic.

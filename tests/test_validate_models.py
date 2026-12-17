@@ -99,6 +99,12 @@ def test_select_models_from_changed_files_handles_triggers_and_assemblies() -> N
     selected, _ = select_models_from_changed_files(["models/lib/dovetail.py"], all_models)
     assert len(selected) == len(all_models)
 
+    # Changing tools/sim/ or tools/simulate_assembly.py also triggers full validation
+    selected_sim, _ = select_models_from_changed_files(["tools/sim/kinematics.py"], all_models)
+    assert len(selected_sim) == len(all_models)
+    selected_cli, _ = select_models_from_changed_files(["tools/simulate_assembly.py"], all_models)
+    assert len(selected_cli) == len(all_models)
+
 
 def test_format_markdown_summary_renders_table_and_diagnostics() -> None:
     results = [
