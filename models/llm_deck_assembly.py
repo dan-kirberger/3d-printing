@@ -1,17 +1,17 @@
 """
-Dayton Desk Alarm Beacon (Concept B v3) — Digital Assembly & Programmatic Simulation
+LLM Deck (Concept B v3.2) — Digital Assembly & Programmatic Simulation
 ====================================================================================
 Declares `ASSEMBLY_SPEC` / `build_assembly_spec()` for `tools/simulate_assembly.py`,
-using our real parametric v3 printed parts AND the official SHA-256-verified Adafruit
+using our real parametric v3.2 printed parts AND the official SHA-256-verified Adafruit
 STEP models (`adafruit_5768`, `adafruit_938`, `adafruit_5880` — with automatic fallback
 to `build_proxy_solid()` if offline).
 
 Run full simulation + cutaway MP4/GIF animation:
-    uv run python tools/simulate_assembly.py models/dayton_beacon_assembly.py --video
+    uv run python tools/simulate_assembly.py models/llm_deck_assembly.py --video
 
 Legacy standalone quick check / 6-view preview:
-    uv run python models/dayton_beacon_assembly.py
-    uv run python tools/inspect_part.py models/dayton_beacon_assembly.py
+    uv run python models/llm_deck_assembly.py
+    uv run python tools/inspect_part.py models/llm_deck_assembly.py
 """
 
 from __future__ import annotations
@@ -34,12 +34,13 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from dayton_beacon_base import build as build_base
-from dayton_beacon_body import build_assembled as build_body_assembled
-from dayton_beacon_domes import build_single_dome
-from dayton_beacon_faceplate import build as build_faceplate_print
-from dayton_beacon_knob import build as build_knob_print
+from llm_deck_base import build as build_base
+from llm_deck_body import build_assembled as build_body_assembled
+from llm_deck_domes import build_single_dome
+from llm_deck_faceplate import build as build_faceplate_print
+from llm_deck_knob import build as build_knob_print
 from models.lib.assembly_spec import (
+    DEFAULT_CARDINAL_AXES,
     ActuationCheck,
     AssemblySpec,
     CableSpec,
@@ -50,7 +51,7 @@ from models.lib.assembly_spec import (
     RetentionCheck,
     SnapFitRef,
 )
-from models.lib.dayton_beacon import CFG, DaytonBeaconConfig
+from models.lib.llm_deck import CFG, LlmDeckConfig
 from models.lib.vendor_parts import build_proxy_solid, get_vendor_part
 
 VENDOR_CAD_DIR = REPO_ROOT / "import" / "vendor_cad"
@@ -90,7 +91,7 @@ def load_vendor_hardware_solid(vendor_part_id: str, min_solid_vol_mm3: float = 0
     return comp
 
 
-def fp_local_to_world(u: float, v_local: float, w_local: float, cfg: DaytonBeaconConfig = CFG) -> tuple[float, float, float]:
+def fp_local_to_world(u: float, v_local: float, w_local: float, cfg: LlmDeckConfig = CFG) -> tuple[float, float, float]:
     """Map print-frame Front Faceplate `(u, v_local, w_local)` to assembled world `(X, Y, Z)`."""
     tilt_rad = cfg.tilt_rad
     v_c = cfg.fp_v_center
@@ -102,7 +103,7 @@ def fp_local_to_world(u: float, v_local: float, w_local: float, cfg: DaytonBeaco
     return (u, y_w, z_w)
 
 
-def place_faceplate(fp, cfg: DaytonBeaconConfig = CFG):
+def place_faceplate(fp, cfg: LlmDeckConfig = CFG):
     """Transform print-oriented Front Faceplate into exact assembled pose behind Shell lip."""
     tilt = cfg.front_tilt_deg
     tilt_rad = cfg.tilt_rad
@@ -115,7 +116,7 @@ def place_faceplate(fp, cfg: DaytonBeaconConfig = CFG):
     return p.move(Location((0.0, cy, cz)))
 
 
-def place_knob(knob, cfg: DaytonBeaconConfig = CFG, press_mm: float = 0.0):
+def place_knob(knob, cfg: LlmDeckConfig = CFG, press_mm: float = 0.0):
     """Place Knurled Knob onto PID 5880 encoder shaft in assembled world coordinates."""
     tilt = cfg.front_tilt_deg
     tilt_rad = cfg.tilt_rad
@@ -131,13 +132,13 @@ def place_knob(knob, cfg: DaytonBeaconConfig = CFG, press_mm: float = 0.0):
     return p.move(Location((cfg.enc_u, ky, kz)))
 
 
-def build_parts_dict(cfg: DaytonBeaconConfig = CFG) -> dict:
+def build_parts_dict(cfg: LlmDeckConfig = CFG) -> dict:
     body = build_body_assembled(cfg)
     base = build_base(cfg)
     faceplate = place_faceplate(build_faceplate_print(cfg), cfg)
     knob = place_knob(build_knob_print(cfg), cfg)
 
-    dome_z = cfg.outer_height - 2.8
+    dome_z = cfg.outer_height - cfg.dome_seat_drop
     dome_l = build_single_dome(cfg).move(Location((-cfg.dome_x, cfg.dome_y, dome_z)))
     dome_l.color = Color(0xF5A642)
     dome_l.label = "dome_needs_you"
@@ -156,7 +157,7 @@ def build_parts_dict(cfg: DaytonBeaconConfig = CFG) -> dict:
     }
 
 
-def _build_usbc_plug_tool(cfg: DaytonBeaconConfig = CFG):
+def _build_usbc_plug_tool(cfg: LlmDeckConfig = CFG):
     """External USB-C plug boot geometry (12 x 7 x 24 mm) aligned to Feather rear USB-C port."""
     fz_bot = cfg.base_floor_t + cfg.feather_standoff_h
     usbc_z = fz_bot + 2.67  # Verified from adafruit_5768.step (Z=0.57..4.77 -> center 2.67)
@@ -166,7 +167,70 @@ def _build_usbc_plug_tool(cfg: DaytonBeaconConfig = CFG):
     )
 
 
-def build_assembly_spec(cfg: DaytonBeaconConfig = CFG) -> AssemblySpec:
+def build_led_strip(cfg: LlmDeckConfig = CFG):
+    """7-LED WS2812B strip envelope (assumed dimensions), PCB bottom on Z = 0, LEDs up."""
+    pcb_t = 0.3
+    led_h = cfg.strip_stack_t - pcb_t
+    solids = [Box(116.7, 10.0, pcb_t).moved(Location((0.0, 0.0, pcb_t / 2.0)))]
+    for i in range(-3, 4):
+        solids.append(Box(5.0, 5.0, led_h).moved(Location((i * 16.67, 0.0, pcb_t + led_h / 2.0))))
+    return Compound(children=solids)
+
+
+def _dome_nub_zones(prefix: str, dome_cx: float, cfg: LlmDeckConfig) -> tuple[FlexZone, ...]:
+    """Small flex zones around the three twist-lock nubs of one dome."""
+    z0 = cfg.outer_height - cfg.top_deck_t - 0.1
+    z1 = cfg.outer_height - cfg.dome_ledge_t + 0.1
+    zones = []
+    for i, a in enumerate(cfg.dome_tab_angles):
+        ang = math.radians(a + cfg.dome_tab_half_deg + 3.5)
+        x = dome_cx + cfg.dome_tab_r * math.cos(ang)
+        y = cfg.dome_y + cfg.dome_tab_r * math.sin(ang)
+        zones.append(
+            FlexZone(
+                name=f"{prefix}_nub_{i}",
+                bounds_min=(x - 1.0, y - 1.0, z0),
+                bounds_max=(x + 1.0, y + 1.0, z1),
+                expected_min_mm3=0.02,
+                expected_max_mm3=0.6,
+            )
+        )
+    return tuple(zones)
+
+
+def _dome_part(
+    part_id: str,
+    dome_cx: float,
+    dome_z: float,
+    color: tuple[float, float, float],
+    cfg: LlmDeckConfig,
+) -> PartSpec:
+    return PartSpec(
+        id=part_id,
+        builder=lambda: build_single_dome(cfg).moved(Location((dome_cx, cfg.dome_y, dome_z))),
+        color=color,
+        insertion_order=4,
+        insertion_path=(
+            InsertionStep(
+                delta=(0.0, 0.0, -20.0),
+                steps=10,
+                label="Drop dome into the deck with its tabs in the notches",
+            ),
+            InsertionStep(
+                delta=(0.0, 0.0, 0.0),
+                steps=35,
+                rotation_deg=-cfg.dome_twist_deg,
+                rotation_origin=(dome_cx, cfg.dome_y, 0.0),
+                label="Twist clockwise until it clicks",
+            ),
+        ),
+        flex_zones=_dome_nub_zones(part_id, dome_cx, cfg),
+        expect_detent=True,
+        role="printed",
+    )
+
+
+def build_assembly_spec(cfg: LlmDeckConfig = CFG) -> AssemblySpec:
     """Declarative `AssemblySpec` for `tools/simulate_assembly.py`."""
     tilt = cfg.front_tilt_deg
     tilt_rad = cfg.tilt_rad
@@ -195,12 +259,16 @@ def build_assembly_spec(cfg: DaytonBeaconConfig = CFG) -> AssemblySpec:
     # Knob center in world coordinates for 360 deg spin sweep
     knob_axis_origin = fp_local_to_world(cfg.enc_u, -cfg.oled_win_v_offset, -4.0, cfg)
 
-    dome_z = cfg.outer_height - 2.8
+    dome_z = cfg.outer_height - cfg.dome_seat_drop
+    strip_z = cfg.outer_height - cfg.top_deck_t - cfg.strip_space_t + 0.05  # Resting on its lips
+    all_axes = DEFAULT_CARDINAL_AXES
+    latch_x = cfg.feather_x - (cfg.feather_pcb_w / 2.0 + cfg.pcb_clear) - cfg.latch_t / 2.0
+    flex_x = cfg.base_groove_outer_x - cfg.slide_clear - cfg.base_flex_t / 2.0
 
     return AssemblySpec(
-        name="dayton_beacon_v3",
+        name="llm_deck_v3_2",
         description=(
-            "Dayton Deck v3 Open-Desk Electronics Sled + Slide-Over Shell verified against "
+            "LLM Deck v3.2 Open-Desk Electronics Sled + Slide-Over Shell verified against "
             "official Adafruit STEP models (PID 5768 Prop-Maker Feather, PID 938 1.3\" OLED, "
             "PID 5880 I2C QT Rotary Encoder), 50 mm STEMMA QT cables, knob click travel, "
             "and analytical FDM cantilever snap-fit checks."
@@ -243,14 +311,14 @@ def build_assembly_spec(cfg: DaytonBeaconConfig = CFG) -> AssemblySpec:
                 flex_zones=(
                     FlexZone(
                         name="base_detent_left",
-                        bounds_min=(-65.4, 62.0, -0.2),
+                        bounds_min=(-65.4, 60.0, -0.2),
                         bounds_max=(-63.8, 72.5, 1.5),
                         expected_min_mm3=0.5,
                         expected_max_mm3=10.0,
                     ),
                     FlexZone(
                         name="base_detent_right",
-                        bounds_min=(63.8, 62.0, -0.2),
+                        bounds_min=(63.8, 60.0, -0.2),
                         bounds_max=(65.4, 72.5, 1.5),
                         expected_min_mm3=0.5,
                         expected_max_mm3=10.0,
@@ -259,34 +327,8 @@ def build_assembly_spec(cfg: DaytonBeaconConfig = CFG) -> AssemblySpec:
                 expect_detent=True,
                 role="printed",
             ),
-            PartSpec(
-                id="dome_left",
-                builder=lambda: build_single_dome(cfg).moved(Location((-cfg.dome_x, cfg.dome_y, dome_z))),
-                color=(0.96, 0.65, 0.26),
-                insertion_order=4,
-                insertion_path=(
-                    InsertionStep(
-                        delta=(0.0, 0.0, -20.0),
-                        steps=5,
-                        label="Press left translucent alarm dome (-Z) into top deck",
-                    ),
-                ),
-                role="printed",
-            ),
-            PartSpec(
-                id="dome_right",
-                builder=lambda: build_single_dome(cfg).moved(Location((cfg.dome_x, cfg.dome_y, dome_z))),
-                color=(0.24, 0.86, 0.51),
-                insertion_order=4,
-                insertion_path=(
-                    InsertionStep(
-                        delta=(0.0, 0.0, -20.0),
-                        steps=5,
-                        label="Press right translucent alarm dome (-Z) into top deck",
-                    ),
-                ),
-                role="printed",
-            ),
+            _dome_part("dome_left", -cfg.dome_x, dome_z, (0.96, 0.65, 0.26), cfg),
+            _dome_part("dome_right", cfg.dome_x, dome_z, (0.24, 0.86, 0.51), cfg),
             PartSpec(
                 id="knob",
                 builder=lambda: place_knob(build_knob_print(cfg), cfg),
@@ -304,12 +346,21 @@ def build_assembly_spec(cfg: DaytonBeaconConfig = CFG) -> AssemblySpec:
         ),
         hardware=(
             HardwareRef(
+                id="led_strip",
+                vendor_part_id="btf_ws2812b_7led",
+                location=(0.0, cfg.dome_y, strip_z),
+                active_ports=("leads",),
+                insertion_order=0,
+                builder=lambda: build_led_strip(cfg),
+            ),
+            HardwareRef(
                 id="feather",
                 vendor_part_id="adafruit_5768",
                 location=feather_loc,
                 rotation_deg=feather_rot,
-                active_ports=("stemma", "usb_c"),
+                active_ports=("stemma", "usb_c", "screw_terminal"),
                 insertion_order=3,
+                rides_with="base",
                 builder=lambda: load_vendor_hardware_solid("adafruit_5768"),
             ),
             HardwareRef(
@@ -318,7 +369,8 @@ def build_assembly_spec(cfg: DaytonBeaconConfig = CFG) -> AssemblySpec:
                 location=oled_loc,
                 rotation_deg=oled_rot,
                 active_ports=("stemma_left", "stemma_right"),
-                insertion_order=3,
+                insertion_order=1,
+                rides_with="faceplate",
                 builder=lambda: load_vendor_hardware_solid("adafruit_938"),
             ),
             HardwareRef(
@@ -327,7 +379,8 @@ def build_assembly_spec(cfg: DaytonBeaconConfig = CFG) -> AssemblySpec:
                 location=enc_loc,
                 rotation_deg=enc_rot,
                 active_ports=("stemma_left",),
-                insertion_order=3,
+                insertion_order=1,
+                rides_with="faceplate",
                 builder=lambda: load_vendor_hardware_solid("adafruit_5880"),
             ),
         ),
@@ -347,12 +400,71 @@ def build_assembly_spec(cfg: DaytonBeaconConfig = CFG) -> AssemblySpec:
                 label="Faceplate captured forward by Shell lip, backward by Sled stops, and laterally",
             ),
             RetentionCheck(
+                part_id="faceplate",
+                axes=((0.0, 0.0, -1.0),),
+                probe_distances_mm=(2.5, 5.0),
+                after_parts=("body", "base"),
+                label="Faceplate cannot drop out of the bottom",
+            ),
+            RetentionCheck(
                 part_id="base",
                 axes=((0.0, 1.0, 0.0),),
                 probe_distances_mm=(5.0, 10.0, 20.0),
                 mode="assert_detent",
                 after_parts=("body",),
-                label="Base Sled rear snap-detent tactile retention along +Y slide-out",
+                label="Sled rear snap-detent along +Y slide-out",
+            ),
+            RetentionCheck(
+                part_id="base",
+                axes=tuple(ax for ax in all_axes if ax != (0.0, 1.0, 0.0)),
+                probe_distances_mm=(0.6, 1.5),
+                after_parts=("body",),
+                label="Sled stays in the shell when picked up",
+            ),
+            RetentionCheck(
+                part_id="feather",
+                axes=all_axes,
+                probe_distances_mm=(0.8, 1.5),
+                after_parts=("base",),
+                label="Feather held in its tray",
+            ),
+            RetentionCheck(
+                part_id="oled",
+                axes=(*all_axes, inward_normal, outward_normal),
+                probe_distances_mm=(0.6, 1.5),
+                after_parts=("faceplate", "base"),
+                label="OLED held between faceplate and backstop ribs",
+            ),
+            RetentionCheck(
+                part_id="encoder",
+                axes=(*all_axes, inward_normal, outward_normal),
+                probe_distances_mm=(0.6, 1.5),
+                after_parts=("faceplate", "base"),
+                label="Encoder held between faceplate and buttress",
+            ),
+            RetentionCheck(
+                part_id="led_strip",
+                axes=all_axes,
+                probe_distances_mm=(0.8, 2.0),
+                after_parts=("body",),
+                label="LED strip held up by its lips and end stops",
+            ),
+            *(
+                RetentionCheck(
+                    part_id=dome_id,
+                    axes=all_axes,
+                    probe_distances_mm=(0.5, 1.5),
+                    after_parts=("body",),
+                    label="Twist-locked dome cannot lift out",
+                )
+                for dome_id in ("dome_left", "dome_right")
+            ),
+            RetentionCheck(
+                part_id="knob",
+                axes=(inward_normal, (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0)),
+                probe_distances_mm=(0.6, 6.0),
+                after_parts=("encoder",),
+                label="Knob located on the D-shaft (pull-off is press-fit friction by design)",
             ),
         ),
         actuation_checks=(
@@ -411,39 +523,56 @@ def build_assembly_spec(cfg: DaytonBeaconConfig = CFG) -> AssemblySpec:
                 wire_diameter_mm=2.0,
                 label="50 mm STEMMA QT OLED right (+X) -> Encoder left (-X)",
             ),
+            CableSpec(
+                id="led_leads",
+                port_a="feather.screw_terminal",
+                port_b="led_strip.leads",
+                length_mm=120.0,
+                min_slack_mm=10.0,
+                min_bend_radius_mm=4.0,
+                wire_diameter_mm=2.0,
+                # Leads are screwed in with the sled fully behind the shell
+                service_offset=(0.0, cfg.outer_depth, 0.0),
+                label="Strip leads (about 120 mm) -> Feather 5V/NEO/GND terminal",
+            ),
         ),
         snap_fits=(
-            SnapFitRef(
-                id="base_detent_flex_beam",
-                part_id="base",
-                beam_length_mm=13.0,
-                root_thickness_mm=1.8,
-                beam_width_mm=3.8,
-                deflection_mm=0.35,
-                ramp_angle_deg=35.0,
-                return_angle_deg=35.0,
-                taper_ratio=1.0,
-                material="PLA",
-                beam_axis=(0.0, 1.0, 0.0),
-                deflection_axis=(1.0, 0.0, 0.0),
-                print_z_axis=(0.0, 0.0, 1.0),
-                label="Base Sled XY-printed flex-slot snap-detent rail",
+            *(
+                SnapFitRef(
+                    id=f"base_detent_{name}",
+                    part_id="base",
+                    beam_length_mm=cfg.base_detent_y - cfg.base_flex_root_y,
+                    root_thickness_mm=cfg.base_flex_t,
+                    beam_width_mm=cfg.base_floor_t,
+                    deflection_mm=cfg.base_detent_r - cfg.slide_clear,
+                    ramp_angle_deg=35.0,
+                    return_angle_deg=35.0,
+                    material="PLA",
+                    beam_axis=(0.0, 1.0, 0.0),
+                    deflection_axis=(1.0, 0.0, 0.0),
+                    root_center=(sign * flex_x, cfg.base_flex_root_y, cfg.base_floor_t / 2.0),
+                    free_length_mm=cfg.base_flex_tip_y - cfg.base_flex_root_y,
+                    probe_span=(0.1, 0.65),
+                    min_fill=0.5,  # 45 deg dovetail bevel removes the top outer corner
+                    label=f"Sled {name} detent spring",
+                )
+                for name, sign in (("left", -1.0), ("right", 1.0))
             ),
             SnapFitRef(
                 id="feather_xy_latch",
                 part_id="base",
-                beam_length_mm=14.0,
-                root_thickness_mm=1.8,
-                beam_width_mm=6.0,
-                deflection_mm=0.65,
+                beam_length_mm=cfg.latch_len - cfg.latch_tooth_len / 2.0,
+                root_thickness_mm=cfg.latch_t,
+                beam_width_mm=cfg.latch_h,
+                deflection_mm=cfg.latch_tooth,
                 ramp_angle_deg=30.0,
                 return_angle_deg=45.0,
-                taper_ratio=1.0,
                 material="PLA",
                 beam_axis=(0.0, 1.0, 0.0),
                 deflection_axis=(1.0, 0.0, 0.0),
-                print_z_axis=(0.0, 0.0, 1.0),
-                label="Feather tray XY-printed horizontal cantilever PCB latch (0% Z-layer tension)",
+                root_center=(latch_x, cfg.latch_root_y, cfg.latch_h / 2.0),
+                free_length_mm=cfg.latch_len,
+                label="Feather tray PCB latch",
             ),
         ),
     )
@@ -452,10 +581,10 @@ def build_assembly_spec(cfg: DaytonBeaconConfig = CFG) -> AssemblySpec:
 ASSEMBLY_SPEC = build_assembly_spec(CFG)
 
 
-def build(cfg: DaytonBeaconConfig = CFG):
+def build(cfg: LlmDeckConfig = CFG):
     """Return full assembled multi-color Compound for 6-view visual inspection."""
     parts = build_parts_dict(cfg)
-    return Compound(label="dayton_beacon_assembly", children=list(parts.values()))
+    return Compound(label="llm_deck_assembly", children=list(parts.values()))
 
 
 if __name__ == "__main__":

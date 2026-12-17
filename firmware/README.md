@@ -8,7 +8,7 @@ Self-contained firmware projects for small USB HID devices, sensors, and custom 
 |---|---|---|---|
 | [t300rs_pedals](t300rs_pedals/) | Waveshare RP2040-Zero-M | Driverless USB-C HID foot-pedal keyboard adapter for Thrustmaster T300RS 2-pedal unit (CircuitPython) | Verified working (`Return` / `Escape` test); 3D-printed case next |
 | [belt_turn_signals](belt_turn_signals/) | Adafruit RP2040 Prop-Maker Feather | Bart's "Tactical Pants Retaining System" — 100% solder-free 3-piece belt turn signals w/ 433 MHz keyfob, on-belt controls & *tick-tock* audio ([Tech Spec](../docs/belt_turn_signals.md) · [Shopping List](https://docs.google.com/document/d/105Yl49WWmSftKZVq24RxR7ylrOwSwmo91eyu2KpexBo/edit)) | Shopping list in Google Docs; waiting on parts |
-| [dayton_beacon](dayton_beacon/) | Adafruit RP2040 Prop-Maker Feather | USB-C desk alarm beacon & `1.3"` OLED 8-bit session stock-ticker for Dayton Electron app — 2 frosted alarm domes, push-to-clear / twist-to-dim knob, work-safe stealth USB ([Design & BOM](../docs/dayton_beacon.md)) | Bench bring-up ready (OLED + knob + Feather); waiting on LED strip & clear PETG |
+| [llm_deck](llm_deck/) | Adafruit RP2040 Prop-Maker Feather | USB-C desk alarm beacon & `1.3"` OLED 8-bit session stock-ticker for an Electron LLM app — 2 frosted alarm domes, push-to-clear / twist-to-dim knob, work-safe stealth USB ([Design & BOM](../docs/llm_deck.md)) | Bench bring-up ready (OLED + knob + Feather); waiting on LED strip & clear PETG |
 
 ## Standard Project Layout
 

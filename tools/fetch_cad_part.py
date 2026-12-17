@@ -83,6 +83,8 @@ def fetch_vendor_step(
     SHA-256 mismatches, deletes the corrupt payload and raises `ValueError`.
     """
     meta = get_vendor_part(part_id, path=registry_path)
+    if not meta.step_url:
+        raise ValueError(f"'{part_id}' has no published STEP file; its registry envelope is used.")
     cache_root = Path(cache_dir)
     cache_root.mkdir(parents=True, exist_ok=True)
     target_path = cache_root / f"{part_id}.step"
@@ -275,7 +277,7 @@ def main(argv: list[str] | None = None) -> int:
 
     targets: list[str]
     if args.all:
-        targets = list(load_vendor_registry().keys())
+        targets = [pid for pid, meta in load_vendor_registry().items() if meta.step_url]
     elif args.part_ids:
         targets = list(args.part_ids)
     else:

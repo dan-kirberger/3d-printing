@@ -138,7 +138,7 @@ def _parse_part(raw: dict[str, Any]) -> VendorPartMeta:
         name=str(raw["name"]),
         vendor=str(raw["vendor"]),
         product_url=str(raw["product_url"]),
-        step_url=str(raw["step_url"]),
+        step_url=str(raw.get("step_url") or ""),  # Empty when the vendor publishes no CAD
         step_sha256=step_sha256,
         pcb_size_mm=_as_vec3(raw["pcb_size_mm"], f"{part_id}.pcb_size_mm"),
         total_height_mm=float(raw["total_height_mm"]),

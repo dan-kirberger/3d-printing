@@ -132,7 +132,7 @@ Avoid hand-guessing PCB outlines, mounting holes, OLED viewports, encoder shaft 
   uv run python tools/fetch_cad_part.py --info adafruit_938
   uv run python tools/fetch_cad_part.py adafruit_5768
   ```
-  Downloads SHA-256-verified vendor `.step` files into git-ignored `import/vendor_cad/` (offline simulations automatically fall back to exact-envelope proxy solids via `build_proxy_solid()`).
+  Downloads SHA-256-verified vendor `.step` files into git-ignored `import/vendor_cad/` (offline simulations can fall back to `build_proxy_solid()`: the PCB outline is exact but components are one coarse block, so fetch the real STEP before trusting a clash result).
 - **Automated Port Keep-Out & 3D Cable Slack Checks (`tools/simulate_assembly.py`):** Declare placed boards as `HardwareRef` entries with `active_ports` and internal harnesses (such as `50 mm` STEMMA QT cables) as `CableSpec` entries in `ASSEMBLY_SPEC`, then run:
   ```bash
   uv run python tools/simulate_assembly.py models/<project>_assembly.py --checks cables

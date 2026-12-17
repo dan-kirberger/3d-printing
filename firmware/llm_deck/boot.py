@@ -1,10 +1,10 @@
 """
-Dayton Desk Alarm Beacon — USB Configuration & Work-Safe Stealth Mode (boot.py)
+LLM Deck — USB Configuration & Work-Safe Stealth Mode (boot.py)
 
 Runs once on hard power-up / USB plug-in (soft reload does NOT re-run boot.py).
 
 - Always enables the dedicated second USB serial port (`usb_cdc.data`) used by
-  Dayton (Electron WebSerial) and `mock_dayton.py`.
+  the host app (Electron WebSerial) and `mock_host.py`.
 - During home prototyping, leave WORK_STEALTH_MODE = False so /Volumes/CIRCUITPY
   stays mounted for rapid code edits.
 - Before plugging into a corporate laptop that blocks USB flash drives, flip

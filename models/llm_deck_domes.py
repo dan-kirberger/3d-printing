@@ -1,12 +1,14 @@
 """
-Dayton Desk Alarm Beacon (Concept B) — 2x Fluted Fresnel Alarm Domes
+LLM Deck (Concept B) — 2x Fluted Fresnel Alarm Domes
 ====================================================================
 Parametric build123d model for the Bambu Lab X2D (Bambu PETG Translucent Clear
 or White PLA, 0% supports, prints flat on Z = 0).
 
 Key Features:
   - Prints a ready-to-use pair (Left = "Needs You", Right = "Done") on one plate
-  - Bottom Ø24.0 mm friction-fit plug skirt (0.20 mm radial clearance inside the
+  - Drop in + twist ~35 deg clockwise to lock (v3.2): three bed-level tabs turn under a
+    ledge in the top deck and click past small nubs; twist back to remove
+  - Bottom Ø24.0 mm plug skirt (0.20 mm radial clearance inside the
     Body's Ø24.4 mm top-deck apertures) flaring at exact 45 deg (0% supports!)
     into a sleek Ø28.0 mm stepped industrial collar seated on the top deck
   - 16 crisp vertical Fresnel flutes around the Ø23.6 mm translucent barrel scatter
@@ -34,22 +36,24 @@ from build123d import (
     Locations,
     Mode,
     Plane,
+    Polygon,
     extrude,
     make_face,
     revolve,
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from lib.dayton_beacon import CFG, DaytonBeaconConfig
+from lib.llm_deck import CFG, LlmDeckConfig, ring_sector
 
 
-def build_single_dome(cfg: DaytonBeaconConfig = CFG):
+def build_single_dome(cfg: LlmDeckConfig = CFG):
     """
     Build one Fluted Fresnel Alarm Dome centered at (X=0, Y=0) with bottom of
     the plug skirt resting flat on Z = 0.
 
     Z profile:
-      Z = 0.0 .. 2.8  : Snug Ø24.0 mm friction plug skirt (inserts into top deck)
+      Z = 0.0 .. 1.2  : 3x twist-lock tabs (Ø26.4 mm)
+      Z = 0.0 .. 2.8  : Ø24.0 mm plug skirt (inserts into top deck)
       Z = 2.8 .. 4.8  : 45 deg flared transition to Ø28.0 mm stepped flange (0% overhang!)
       Z = 4.8 .. 6.6  : Ø28.0 mm stepped outer collar (seats visibly above top deck)
       Z = 6.6 .. 16.4 : Ø23.6 mm cylindrical fluted barrel (16 vertical Fresnel ribs)
@@ -128,6 +132,15 @@ def build_single_dome(cfg: DaytonBeaconConfig = CFG):
             make_face()
         revolve(axis=Axis.Z, mode=Mode.SUBTRACT)
 
+        # ------------------------------------------------------------------
+        # 4. Twist-Lock Tabs (flat on the bed, shown in the LOCKED orientation)
+        # ------------------------------------------------------------------
+        half = cfg.dome_tab_half_deg
+        with BuildSketch(Plane.XY):
+            for a in cfg.dome_tab_angles:
+                Polygon(*ring_sector(plug_r - 0.6, cfg.dome_tab_r, a - half, a + half), align=None)
+        extrude(amount=cfg.dome_tab_h)
+
     dome = part.part
     bb = dome.bounding_box()
     dome = dome.move(Location((0.0, 0.0, -bb.min.Z)))
@@ -135,7 +148,7 @@ def build_single_dome(cfg: DaytonBeaconConfig = CFG):
     return dome
 
 
-def build(cfg: DaytonBeaconConfig = CFG):
+def build(cfg: LlmDeckConfig = CFG):
     """Build a print-ready pair (2x) of Translucent Fluted Alarm Domes on Z = 0."""
     left_dome = build_single_dome(cfg).move(Location((-18.0, 0.0, 0.0)))
     left_dome.color = Color(0xF5B971)  # Warm amber tint preview
@@ -145,4 +158,4 @@ def build(cfg: DaytonBeaconConfig = CFG):
     right_dome.color = Color(0x7FE3A8)  # Emerald green tint preview
     right_dome.label = "dome_done"
 
-    return Compound(label="dayton_beacon_domes", children=[left_dome, right_dome])
+    return Compound(label="llm_deck_domes", children=[left_dome, right_dome])

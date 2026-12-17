@@ -697,7 +697,7 @@ def _build_storyboard(
     moving_items: list[PartSpec | HardwareRef] = []
     for item in ordered:
         has_traj = item.id in traj_by_id and len(traj_by_id[item.id].samples) > 1
-        has_path = len(item.insertion_path) > 0
+        has_path = len(spec.effective_insertion_path(item)) > 0
         if item.insertion_order == min_order and not has_traj and not has_path:
             stationary_ids.append(item.id)
         else:
@@ -749,7 +749,7 @@ def _build_storyboard(
             traj_status = traj.status
         else:
             raw_samples = _synthesize_samples_from_path(
-                item.insertion_path,
+                spec.effective_insertion_path(item),
                 default_drop_mm=max(18.0, float(asm_span[2]) * 0.75),
             )
             traj_status = CheckStatus.PASS

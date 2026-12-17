@@ -1373,6 +1373,28 @@ def run_cables(
         start_pt, start_dir = compute_port_world_pose(port_a_meta, hw_a.location, hw_a.rotation_deg)
         end_pt, end_dir = compute_port_world_pose(port_b_meta, hw_b.location, hw_b.rotation_deg)
 
+        if cable.service_offset is not None:
+            open_pt = tuple(s + o for s, o in zip(start_pt, cable.service_offset, strict=True))
+            needed = math.dist(open_pt, end_pt) + float(cable.min_slack_mm)
+            reaches = needed <= float(cable.length_mm)
+            report.checks.append(
+                CheckResult(
+                    category="cables",
+                    name=f"service_loop:{cable.id}",
+                    status=CheckStatus.PASS if reaches else CheckStatus.FAIL,
+                    message=(
+                        f"Cable '{cable.id}' {'reaches' if reaches else 'is too short to connect'} "
+                        f"with the enclosure open: needs {needed:.1f} mm including "
+                        f"{cable.min_slack_mm:.1f} mm slack, has {cable.length_mm:.1f} mm."
+                    ),
+                    metrics={
+                        "cable_id": cable.id,
+                        "required_length_mm": round(needed, 3),
+                        "cable_length_mm": float(cable.length_mm),
+                    },
+                )
+            )
+
         waypoints = route_cable_3d(
             start_pt,
             start_dir,

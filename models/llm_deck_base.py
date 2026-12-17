@@ -1,5 +1,5 @@
 """
-Dayton Desk Alarm Beacon (Concept B v3.1) — Open-Desk Electronics Sled
+LLM Deck (Concept B v3.2) — Open-Desk Electronics Sled
 ======================================================================
 Parametric build123d model for the Bambu Lab X2D (Matte White or Matte Black
 PLA/PETG, 0% structural supports, prints flat on Z = 0).
@@ -10,16 +10,25 @@ v3.1 Upgrades (verified against official Adafruit STEP models & assembly simulat
   - Integral 43.4 mm tall Rear Wall closes the Shell's open back flush and includes
     a 45 deg self-supporting USB-C cutout centered at exact Z = 8.47 mm (verified
     against adafruit_5768.step, clears full 12 x 7 mm USB-C cable boot at 0.000 mm^3!)
-    + RESET pinhole at far-left X = -46.2 mm.
+    at far-left X = -46.2 mm.
   - Tall 10.5 mm far-left Prop-Maker Feather tray fused directly into the Rear Wall
     with a true XY-PRINTED HORIZONTAL CANTILEVER PCB LATCH on the bare left (-X)
-    edge (L = 14 mm, t = 1.8 mm, 0% Z-layer delamination risk, crisp ~6 N PLA click,
+    edge (L = 16 mm, t = 1.8 mm, 0% Z-layer delamination risk,
     100% clear of the JST battery jack & vertical STEMMA QT port!).
   - RIGID 4-CORNER ENCODER BACKSTOP BUTTRESS rises from the sled floor, stepping
     back 5.2 mm cleanly around the rear STEMMA QT sockets & SMD parts of PID 5880
     while bracing ALL FOUR bare PCB corners at 0.25 mm gap -> ZERO button-click flex!
   - Front 22 deg docking stops hold the Faceplate aligned while sliding the whole
     Sled straight forward into the Shell until both XY-flex snap detents CLICK!
+
+v3.2 Fixes (found by probing the CAD, not just the declared numbers):
+  - Feather latch was fused to the board ledge over its full length and could not flex. The
+    ledge now stops either side of it, and the tooth reaches further over the board.
+  - OLED gets its own backstop ribs. v3.1 left it held only by friction on its pins.
+  - Rear detent springs are now real cantilevers (were anchored at both ends).
+  - Front ears hook over the Shell's inner rails so the sled cannot droop when picked up.
+  - Removed the RESET pinhole: it missed the board, and the button presses downward.
+    Recovery is holding the knob while plugging in, or sliding the sled out.
 """
 
 from __future__ import annotations
@@ -43,10 +52,10 @@ from build123d import (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from lib.dayton_beacon import CFG, DaytonBeaconConfig
+from lib.llm_deck import CFG, LlmDeckConfig
 
 
-def build(cfg: DaytonBeaconConfig = CFG):
+def build(cfg: LlmDeckConfig = CFG):
     """Build the v3.1 Open-Desk Electronics Sled (desk & print orientation identical: Z = 0)."""
     D = cfg.outer_depth            # 72.0 mm
     H = cfg.outer_height           # 47.0 mm
@@ -73,7 +82,7 @@ def build(cfg: DaytonBeaconConfig = CFG):
     tray_h = 10.5                                       # Tall 10.5 mm walls (Z = 3.8 .. 14.3 mm)
     ledge_w = 2.2
 
-    det_y = cfg.base_detent_y                           # 60.0 mm
+    det_y = cfg.base_detent_y
     det_hl = cfg.base_detent_len / 2.0                  # 2.5 mm
     det_r = cfg.base_detent_r                           # 0.55 mm
 
@@ -149,14 +158,8 @@ def build(cfg: DaytonBeaconConfig = CFG):
             )
         extrude(amount=-2.5, mode=Mode.SUBTRACT)
 
-        # Rear RESET paperclip pinhole right beside USB-C (for Safe Mode!)
-        with BuildSketch(Plane.XZ.offset(-(D - wt - 1.0))):
-            with Locations((fx + 14.0, 9.6)):
-                Circle(1.3)
-        extrude(amount=-(wt + 2.0), mode=Mode.SUBTRACT)
-
         # ------------------------------------------------------------------
-        # 3. Compliant XY-Printed Tactile Snap-Detent Bumps + Flex Slots (Y = 60.0)
+        # 3. Compliant XY-Printed Tactile Snap-Detent Bumps + Flex Slots
         # ------------------------------------------------------------------
         for sign in (-1.0, 1.0):
             with BuildSketch(Plane.XY):
@@ -169,10 +172,16 @@ def build(cfg: DaytonBeaconConfig = CFG):
                 )
             extrude(amount=z_skirt)
 
-            slot_x = sign * (bx_out - 3.0)
+            # Slot frees the spring's inner face and its rear tip. It stays rooted at the front,
+            # so the spring trails as the sled slides in.
+            slot_w = 1.2
+            slot_x = sign * (bx_out - cfg.base_flex_t - slot_w / 2.0)
+            slot_len = cfg.base_flex_tip_y + slot_w - cfg.base_flex_root_y
             with BuildSketch(Plane.XY.offset(-0.2)):
-                with Locations((slot_x, det_y)):
-                    Rectangle(1.2, 13.0)
+                with Locations((slot_x, cfg.base_flex_root_y + slot_len / 2.0)):
+                    Rectangle(slot_w, slot_len)
+                with Locations((sign * (bx_out - 1.0), cfg.base_flex_tip_y + slot_w / 2.0)):
+                    Rectangle(5.2, slot_w)
             extrude(amount=z_floor + 0.5, mode=Mode.SUBTRACT)
 
         # ------------------------------------------------------------------
@@ -204,6 +213,21 @@ def build(cfg: DaytonBeaconConfig = CFG):
                     align=None,
                 )
             extrude(amount=5.0)
+
+        # Front ears: same 45 deg profile as the rear wall corners, so the Shell's inner rails
+        # carry the front of the sled too when the unit is lifted.
+        for sign in (-1.0, 1.0):
+            with BuildSketch(Plane.XZ.offset(-13.0)):
+                Polygon(
+                    (sign * 58.0, z_floor - 0.2),
+                    (sign * rw_hw_bot, z_floor - 0.2),
+                    (sign * rw_hw_bot, z_floor),
+                    (sign * rw_hw_top, z_rw_ramp),
+                    (sign * rw_hw_top, 12.0),
+                    (sign * 58.0, 12.0),
+                    align=None,
+                )
+            extrude(amount=-3.0)
 
         # ------------------------------------------------------------------
         # 5. RIGID 4-CORNER ROTARY ENCODER BACKSTOP BUTTRESS (X = +37.5 mm)!
@@ -259,6 +283,44 @@ def build(cfg: DaytonBeaconConfig = CFG):
         extrude(amount=12.0)
 
         # ------------------------------------------------------------------
+        # 5b. OLED BACKSTOP RIBS (PID 938): same idea as the encoder buttress.
+        #     At |X_local| = 11.4 .. 13.8 the PCB is bare below Y_local = -7 and above +10
+        #     (adafruit_938.step), inboard of the corner pins and the STEMMA sockets.
+        # ------------------------------------------------------------------
+        w_oled_back = cfg.fp_front_lip + 0.2 + cfg.fp_thick + cfg.oled_glass_t + cfg.oled_pcb_t
+        w_o = w_oled_back + 0.30                         # 0.30 mm behind the PCB
+        w_oc = w_oled_back + 5.20                        # Clears sockets and SMD parts
+        y_o_floor = 13.2                                 # Just behind the front floor relief
+        y_o_spine = 30.0
+        corbel = 1.0 + math.tan(tilt_rad)                # 45 deg corbels on the tilted face
+        z_o_low = (y_o_floor + z_floor - w_o / math.cos(tilt_rad)) / corbel
+        z_o_bot = 11.0
+        z_o_top0 = 28.4
+        z_o_mid = z_o_top0 - (w_oc - w_o) / math.cos(tilt_rad) / corbel
+        z_o_top = 32.0
+        for sx in (-1.0, 1.0):
+            with BuildSketch(Plane.YZ.offset(cfg.oled_u + sx * 12.6 - 1.2)):
+                Polygon(
+                    (y_o_floor, z_floor - 0.2),
+                    (y_o_spine, z_floor - 0.2),
+                    (y_o_spine, z_o_top - 3.0),
+                    (y_at(z_o_top, w_o) + 3.0, z_o_top),
+                    (y_at(z_o_top, w_o), z_o_top),
+                    (y_at(z_o_top0, w_o), z_o_top0),
+                    (y_at(z_o_mid, w_oc), z_o_mid),
+                    (y_at(z_o_bot + 1.2, w_oc), z_o_bot + 1.2),
+                    (y_at(z_o_bot, w_o), z_o_bot),
+                    (y_at(z_o_low, w_o), z_o_low),
+                    (y_o_floor, z_floor),
+                    align=None,
+                )
+            extrude(amount=2.4)
+        with BuildSketch(Plane.XY.offset(z_floor - 0.2)):
+            with Locations((cfg.oled_u, y_o_spine - 1.2)):
+                Rectangle(27.6, 2.4)
+        extrude(amount=12.2)
+
+        # ------------------------------------------------------------------
         # 6. Tall Far-Left Prop-Maker Feather (PID 5768) Tray + XY Cantilever Latch
         #    Fused directly to the integral Rear Wall -> rock-solid USB-C!
         #    Verified against official adafruit_5768.step:
@@ -270,19 +332,24 @@ def build(cfg: DaytonBeaconConfig = CFG):
         x_l = fx - fw / 2.0 - tw / 2.0
         x_r = fx + fw / 2.0 + tw / 2.0
 
-        # 6a. Under-board side support ledges (Z = 3.8 .. 5.8 mm)
+        # 6a. Under-board side support ledges (Z = 3.8 .. 5.8 mm). The left one is split so it
+        #     never touches the latch beam.
+        latch_y0 = cfg.latch_root_y                      # 32.0 mm
+        latch_y1 = latch_y0 + cfg.latch_len              # 48.0 mm
+        ledge_y0 = fy_front + 0.6
+        ledge_y1 = fy_rear - 0.6
         with BuildSketch(Plane.XY.offset(z_floor)):
-            with Locations(
-                (fx - fw / 2.0 + ledge_w / 2.0, fy_mid),
-                (fx + fw / 2.0 - ledge_w / 2.0, fy_mid),
-            ):
-                Rectangle(ledge_w, cfg.feather_pcb_l - 1.2)
+            with Locations((fx + fw / 2.0 - ledge_w / 2.0, fy_mid)):
+                Rectangle(ledge_w, ledge_y1 - ledge_y0)
+            for y0, y1 in ((ledge_y0, latch_y0 - 0.5), (latch_y1 + 2.0, ledge_y1)):
+                with Locations((fx - fw / 2.0 + ledge_w / 2.0, (y0 + y1) / 2.0)):
+                    Rectangle(ledge_w, y1 - y0)
         extrude(amount=st_h)
 
         # 6b. Tall Left (-X) outer walls:
         #     - Front guide post (Y = 16.6 .. 32.0) serves as the solid root of the XY latch!
         #     - Rear guide post (Y = 50.0 .. 68.7) holds rear half + fuses to Rear Wall!
-        #     - Gap at Y = 32.0 .. 50.0 houses the 14.0 mm XY-printed cantilever spring latch!
+        #     - Gap at Y = 32.0 .. 50.0 houses the 16.0 mm XY-printed cantilever spring latch!
         with BuildSketch(Plane.XY.offset(z_floor)):
             with Locations((x_l, fy_front + 7.7)):
                 Rectangle(tw, 15.4)
@@ -302,67 +369,57 @@ def build(cfg: DaytonBeaconConfig = CFG):
         with BuildSketch(Plane.XY.offset(z_floor)):
             with Locations((fx, fy_front - 0.8)):
                 Rectangle(fw - 2.0, 1.6)
-        extrude(amount=st_h + 1.8)
+        extrude(amount=st_h + 1.5)  # Just below the PCB top, clear of the terminal wire entries
 
-        # 6e. TRUE XY-PRINTED HORIZONTAL CANTILEVER PCB LATCH (Left -X wall, Y = 32..46 mm!)
-        #     Beam runs along +Y (L = 14.0 mm), thickness t = 1.8 mm along X, height b = 6.0 mm
-        #     along Z (Z = 3.8 .. 9.8 mm), detached from floor via a 1.2 mm through-floor U-slot
-        #     so it bends 100% in the XY plane (z_layer_alignment = 0.00, 0% delamination risk!).
-        #     At the free tip (Y = 42.5 .. 46.0 mm), a 45 deg support-free tooth protrudes 0.65 mm
-        #     over the Feather's bare left GPIO edge (Z_pcb_top = 7.4 mm -> tooth at Z = 7.7..9.8).
-        latch_y0 = 32.0                     # Rooted cleanly into front left tray post!
-        latch_len = 14.0                    # Free tip at Y = 46.0 mm (4.0 mm clear of rear post!)
-        latch_y1 = latch_y0 + latch_len     # 46.0 mm
-        latch_h = 6.2                       # Beam width b = 6.0 mm (Z = 3.8 .. 10.0 mm)
-        z_pcb_top = z_floor + st_h + 1.6    # 7.4 mm
-        z_latch = z_pcb_top + 0.55          # 7.95 mm (45 deg underside clears 7.37 mm PCB top cleanly!)
-        tooth = 0.65                        # Deflection = 0.65 mm -> SF=1.95, ~6.4 N crisp PLA click!
+        # 6e. XY-PRINTED HORIZONTAL CANTILEVER PCB LATCH (left -X wall)
+        #     Rooted in the front tray post, free on both faces and at its tip from bed to top,
+        #     so it bends in the XY plane (no tension across layers).
+        z_pcb_top = z_floor + st_h + 1.6                 # 7.4 mm
+        z_latch = z_pcb_top + 0.85                       # Barb underside clears a fully shifted PCB
+        tooth = cfg.latch_tooth
 
-        wx_in = fx - fw / 2.0               # -57.9 mm (0.30 mm clear of Feather -57.6 mm edge)
-        wx_out = wx_in - tw                 # -59.7 mm
-        wx_tip = wx_in + tooth              # -57.25 mm (overhangs Feather edge by 0.35 mm!)
+        wx_in = fx - fw / 2.0                            # -57.9 mm (0.27 mm clear of the PCB edge)
+        wx_out = wx_in - cfg.latch_t
+        wx_tip = wx_in + tooth
 
-        # Horizontal cantilever beam body (Z = 0 .. z_floor + latch_h, continuous XY perimeters!)
         with BuildSketch(Plane.XY):
-            with Locations((x_l, latch_y0 + latch_len / 2.0)):
-                Rectangle(tw, latch_len)
-        extrude(amount=z_floor + latch_h)
+            with Locations((x_l, latch_y0 + cfg.latch_len / 2.0)):
+                Rectangle(cfg.latch_t, cfg.latch_len)
+        extrude(amount=cfg.latch_h)
 
-        # 45 deg self-supporting retention barb at the free tip (Y = 42.5 .. 46.0 mm, 0% supports!)
-        with BuildSketch(Plane.XZ.offset(-(latch_y1 - 3.5))):
+        # 45 deg self-supporting retention barb at the free tip
+        with BuildSketch(Plane.XZ.offset(-(latch_y1 - cfg.latch_tooth_len))):
             Polygon(
-                (wx_in, z_latch - 0.65),    # 45 deg bottom print ramp (0% overhangs!)
+                (wx_in - 0.2, z_latch - tooth - 0.2),
                 (wx_tip, z_latch),
-                (wx_tip, z_latch + 0.50),
-                (wx_in, z_latch + 1.65),    # 30 deg top lead-in ramp for easy drop-in!
+                (wx_tip, z_latch + 0.40),
+                (wx_in, cfg.latch_h - 0.1),              # Lead-in ramp for drop-in
+                (wx_in - 0.2, cfg.latch_h - 0.1),
                 align=None,
             )
-        extrude(amount=-3.5)
+        extrude(amount=-cfg.latch_tooth_len)
 
-        # Through-floor U-shaped relief slot freeing the 14.0 mm XY cantilever beam from the floor
-        # along its inner edge (+X), outer edge (-X), and free tip (+Y = 46.0..48.2 mm)!
+        # Through-floor relief around the beam (inner face, outer face, free tip)
+        slot_w, tip_gap = 1.2, 1.6
         with BuildSketch(Plane.XY.offset(-0.2)):
-            # Inner slot along +X side of beam (stops clear of floor support ledge!)
-            with Locations((wx_in + 0.6, latch_y0 + latch_len / 2.0 + 0.6)):
-                Rectangle(1.2, latch_len + 1.2)
-            # Outer slot along -X side of beam (inside X = -61.4 inner dovetail rail!)
-            with Locations((wx_out - 0.6, latch_y0 + latch_len / 2.0 + 0.6)):
-                Rectangle(1.2, latch_len + 1.2)
-            # Tip relief gap at Y = 46.0 .. 47.6 mm
-            with Locations((x_l, latch_y1 + 0.8)):
-                Rectangle(tw + 2.4, 1.6)
-        extrude(amount=z_floor + 0.4, mode=Mode.SUBTRACT)
+            for slot_cx in (wx_in + slot_w / 2.0, wx_out - slot_w / 2.0):
+                with Locations((slot_cx, (latch_y0 + latch_y1 + tip_gap) / 2.0)):
+                    Rectangle(slot_w, cfg.latch_len + tip_gap)
+            with Locations((x_l, latch_y1 + tip_gap / 2.0)):
+                Rectangle(cfg.latch_t + 2.0 * slot_w, tip_gap)
+        extrude(amount=z_floor + 0.2, mode=Mode.SUBTRACT)
 
         # 6f. Rigid 45 deg Slide-Under Retention Lip on Right-Rear corner (Y = 63.0..68.0, clear of JST!)
         #     Slip Feather right edge under this fixed lip, press left edge down past the XY latch -> CLICK!
+        z_lip = z_pcb_top + 0.75                         # 8.15 mm
         rx_in = fx + fw / 2.0               # -34.5 mm
         rx_tip = rx_in - 0.80               # -35.3 mm (overhangs right PCB edge by 0.5 mm at bare corner!)
         with BuildSketch(Plane.XZ.offset(-(fy_rear - 5.5))):
             Polygon(
-                (rx_in, z_latch - 0.80),    # 45 deg support-free underside!
-                (rx_tip, z_latch),
-                (rx_tip, z_latch + 1.4),
-                (rx_in, z_latch + 1.4),
+                (rx_in, z_lip - 0.80),    # 45 deg support-free underside!
+                (rx_tip, z_lip),
+                (rx_tip, z_lip + 1.4),
+                (rx_in, z_lip + 1.4),
                 align=None,
             )
         extrude(amount=-5.0)
@@ -387,5 +444,5 @@ def build(cfg: DaytonBeaconConfig = CFG):
     bb = result.bounding_box()
     result = result.move(Location((0.0, 0.0, -bb.min.Z)))
     result.color = Color(0x1E2128)
-    result.label = "dayton_beacon_base"
+    result.label = "llm_deck_base"
     return result

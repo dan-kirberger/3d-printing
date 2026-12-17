@@ -1,5 +1,5 @@
 /**
- * Dayton Desk Alarm Beacon — Drop-In Electron WebSerial Integration
+ * LLM Deck — Drop-In Electron WebSerial Integration
  *
  * Zero native Node addons (no `serialport` / `node-hid` rebuilds).
  * Works cleanly with CircuitPython's dedicated `usb_cdc.data` port and
@@ -13,14 +13,14 @@
 // =============================================================================
 // 1. ELECTRON MAIN PROCESS (e.g. main.ts)
 // =============================================================================
-// Call `registerDaytonBeaconSerial(mainWindow.webContents.session)` once at startup.
+// Call `registerLlmDeckSerial(mainWindow.webContents.session)` once at startup.
 
 /*
 import type { Session } from "electron";
 
 const ADAFRUIT_VENDOR_ID = 0x239a;
 
-export function registerDaytonBeaconSerial(ses: Session) {
+export function registerLlmDeckSerial(ses: Session) {
   ses.setPermissionCheckHandler((_webContents, permission) => {
     return permission === "serial";
   });
@@ -47,10 +47,10 @@ export function registerDaytonBeaconSerial(ses: Session) {
 */
 
 // =============================================================================
-// 2. ELECTRON RENDERER / PRELOAD CLIENT (e.g. daytonBeaconClient.ts)
+// 2. ELECTRON RENDERER / PRELOAD CLIENT (e.g. llmDeckClient.ts)
 // =============================================================================
 
-export interface DaytonBeaconState {
+export interface LlmDeckState {
   inflight: number;
   needs_you?: number | boolean;
   approval?: number;
@@ -60,7 +60,7 @@ export interface DaytonBeaconState {
   clear?: boolean;
 }
 
-export interface DaytonBeaconEvent {
+export interface LlmDeckEvent {
   event: "ready" | "clear" | "dnd" | "pong";
   brightness?: number;
   enabled?: boolean;
@@ -68,16 +68,16 @@ export interface DaytonBeaconEvent {
   mode?: string;
 }
 
-export class DaytonBeaconClient {
+export class LlmDeckClient {
   private port: SerialPort | null = null;
   private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
   private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private encoder = new TextEncoder();
   private decoder = new TextDecoder();
-  private onEvent?: (ev: DaytonBeaconEvent) => void;
+  private onEvent?: (ev: LlmDeckEvent) => void;
 
-  constructor(onEvent?: (ev: DaytonBeaconEvent) => void) {
+  constructor(onEvent?: (ev: LlmDeckEvent) => void) {
     this.onEvent = onEvent;
   }
 
@@ -97,7 +97,7 @@ export class DaytonBeaconClient {
     this.writer = this.port.writable?.getWriter() ?? null;
     this.startReadLoop();
 
-    // 20s keepalive so the beacon knows Dayton is still open
+    // 20s keepalive so the deck knows the host app is still open
     this.heartbeatTimer = setInterval(() => {
       void this.sendRaw({ ping: true });
     }, 20_000);
@@ -105,7 +105,7 @@ export class DaytonBeaconClient {
     return true;
   }
 
-  async pushState(state: DaytonBeaconState): Promise<void> {
+  async pushState(state: LlmDeckState): Promise<void> {
     await this.sendRaw(state);
   }
 
@@ -146,7 +146,7 @@ export class DaytonBeaconClient {
           buffer = buffer.slice(nl + 1);
           if (line) {
             try {
-              const ev = JSON.parse(line) as DaytonBeaconEvent;
+              const ev = JSON.parse(line) as LlmDeckEvent;
               this.onEvent?.(ev);
             } catch {
               // Ignore partial/malformed lines

@@ -1,5 +1,5 @@
 {
-  "name": "Dayton Desk Alarm Beacon",
+  "name": "LLM Deck",
   "board": "adafruit_feather_rp2040_prop_maker",
   "libs": [
     "neopixel",

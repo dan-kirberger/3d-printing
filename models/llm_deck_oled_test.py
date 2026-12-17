@@ -1,8 +1,8 @@
 """
-Dayton Desk Alarm Beacon — Fast OLED Fit-Test Coupon (~2.5 g, ~8 min)
+LLM Deck — Fast OLED Fit-Test Coupon (~2.5 g, ~8 min)
 =====================================================================
 Minimal cutaway of ONLY the 1.3" STEMMA QT OLED (Adafruit PID 938) window and
-rear mounting cradle, importing all dimensions directly from models/lib/dayton_beacon.py.
+rear mounting cradle, importing all dimensions directly from models/lib/llm_deck.py.
 
 Purpose:
   1. Verify all 4x Ø2.1 mm alignment pins drop cleanly into PID 938's STEMMA QT
@@ -35,10 +35,10 @@ from build123d import (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from lib.dayton_beacon import CFG, DaytonBeaconConfig
+from lib.llm_deck import CFG, LlmDeckConfig
 
 
-def build(cfg: DaytonBeaconConfig = CFG):
+def build(cfg: LlmDeckConfig = CFG):
     ft = cfg.fp_thick                              # 3.0 mm
     pcb_w = cfg.oled_pcb_w + 2.0 * cfg.pcb_clear   # 36.2 mm
     pcb_h = cfg.oled_pcb_h + 2.0 * cfg.pcb_clear   # 33.6 mm
@@ -121,5 +121,5 @@ def build(cfg: DaytonBeaconConfig = CFG):
     bb = result.bounding_box()
     result = result.move(Location((0.0, 0.0, -bb.min.Z)))
     result.color = Color(0x454A54)
-    result.label = "dayton_beacon_oled_test"
+    result.label = "llm_deck_oled_test"
     return result

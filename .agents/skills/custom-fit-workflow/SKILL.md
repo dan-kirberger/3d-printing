@@ -59,11 +59,11 @@ Building and formatting a spreadsheet via repeated `gsheets mutate` calls trigge
    - Treat casual tape-measure drawer/shelf/cabinet numbers as **±`1/8"` (`±3 mm`) approximations** — leave **`6 – 10 mm` (`1/4" – 3/8"`) total outer width/depth buffer** (`3 – 5 mm` per side) so slight wood taper, drawer slides, or rounding never jam a multi-plate organizer.
    - Reserve tight `0.15 – 0.25 mm` tolerances strictly for precision interfaces (Wall Control hooks, dovetail/bowtie keys, rim clips, charger pucks).
 3. **Design Forgiving Cradles:** Leave reasonable tolerance so replacement tools/models still fit — avoid hyper-form-fitting unless the user asks for an exact press-fit (e.g., charging puck).
-3. **Proactive Skeleton Fit-Test Strip:** Before printing any `> 100 g` plate with a brand-new tool cradle or comb, build a fast `~15–35 g` open-sided test strip (`models/<project>_<part>_test.py`, sliced at `0.28 mm` draft) preserving exact floor thickness, end length walls, and just the functional cradle.
-4. **Build, Verify & Check Assembly Overlaps:**
+4. **Proactive Skeleton Fit-Test Strip:** Before printing any `> 100 g` plate with a brand-new tool cradle or comb, build a fast `~15–35 g` open-sided test strip (`models/<project>_<part>_test.py`, sliced at `0.28 mm` draft) preserving exact floor thickness, end length walls, and just the functional cradle.
+5. **Build, Verify & Check Assembly Overlaps:**
    - Run `tools/inspect_part.py` on every printable plate and visually inspect all `renders/*_views.png` sheets.
    - Maintain a `models/<project>_assembly.py` reference script and verify **zero pairwise boolean overlaps** across all assembled plates and drop-in inserts.
-5. **Labeled Multi-Plate Assembly Guide (`>= 3` plates):**
+6. **Labeled Multi-Plate Assembly Guide (`>= 3` plates):**
    - Generate a 2-panel color-coded PNG (`renders/<project>_assembly_guide.png`): **Top-Down Labeled Seam & Clip Map** + **Slightly Exploded 3D Isometric CAD Preview** rendered directly from the real models, with every part (`P1`–`Pn`), clip, and key clearly labeled.
-6. **Stage Print-Ready Bundle:**
+7. **Stage Print-Ready Bundle:**
    - Copy the exact `.step` files needed right now into `exports/to_print/<batch_name>/` with quantity prefixes (`1x_`, `2x_`) + `PRINT_NOTES.txt` (settings, quantities, recommended print order) and update `MODELS.md`.

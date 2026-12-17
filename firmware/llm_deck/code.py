@@ -1,5 +1,5 @@
 """
-Dayton Desk Alarm Beacon — CircuitPython Firmware (Concept B)
+LLM Deck — CircuitPython Firmware (Concept B)
 
 Hardware (100% Zero-Solder, USB-C Powered):
   - Adafruit RP2040 Prop-Maker Feather (PID 5768)
@@ -16,7 +16,7 @@ Bench-test friendly before the LED strip arrives:
 
 Controls (PID 5880 Rotary Knob):
   - Twist CW / CCW : Smoothly dim/brighten both OLED and alarm bulbs (5%..100%)
-  - Short Press    : Clear active alarm flags & send {"event":"clear"} to Dayton
+  - Short Press    : Clear active alarm flags & send {"event":"clear"} to the host app
   - Long Press     : Toggle DND / Standby dim (or trigger test alert in Demo mode)
 
 USB Protocol (NDJSON over usb_cdc.data):
@@ -61,7 +61,7 @@ RIGHT_DOME_LEDS = (5, 6)   # "DONE"      (Done & Unread)
 HISTORY_LEN = 38           # 38 samples * 2 px = 76 px wide line chart
 LIVE_TICK_SECONDS = 30.0   # 38 * 30s = ~19 min rolling window in live mode
 DEMO_TICK_SECONDS = 1.6    # Lively ticker speed during standalone demo mode
-HOST_TIMEOUT_SECONDS = 90.0  # Auto-dim to standby if Dayton disconnects/sleeps
+HOST_TIMEOUT_SECONDS = 90.0  # Auto-dim to standby if the host app disconnects/sleeps
 
 DEFAULT_BRIGHTNESS = 0.50
 MIN_BRIGHTNESS = 0.05
@@ -272,8 +272,8 @@ def render_splash(display, bmp):
     if display is None:
         return
     bmp.fill(0)
-    draw_text_3x5(bmp, "DAYTON", 34, 18, val=1, spacing=3)
-    draw_text_3x5(bmp, "BEACON V" + FW_VERSION, 24, 34, val=1, spacing=2)
+    draw_text_3x5(bmp, "LLM DECK", 41, 18, val=1, spacing=3)
+    draw_text_3x5(bmp, "V" + FW_VERSION, 50, 34, val=1, spacing=2)
     draw_line(bmp, 16, 46, 112, 46, 1)
     display.refresh()
 
@@ -591,7 +591,7 @@ def step_demo(state, now):
 # Main Loop
 # ==============================================================================
 def main():
-    print(f"\n=== Dayton Desk Alarm Beacon v{FW_VERSION} ===")
+    print(f"\n=== LLM Deck v{FW_VERSION} ===")
     i2c = board.STEMMA_I2C()
     found = scan_i2c(i2c)
     print("[i2c]  Found devices:", [f"0x{a:02X}" for a in found])
