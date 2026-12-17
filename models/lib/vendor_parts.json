@@ -42,7 +42,7 @@
           "connector_type": "SCREW_TERMINAL",
           "origin": [24.68, 0.0, 5.87],
           "exit_dir": [1.0, 0.0, 0.0],
-          "plug_keepout_box": [16.0, 8.5, 12.0]
+          "plug_keepout_box": [14.0, 8.5, 5.0]
         }
       }
     },
@@ -189,6 +189,28 @@
           "origin": [0.0, -12.95, 2.8],
           "exit_dir": [0.0, -1.0, 0.0],
           "plug_keepout_box": [12.0, 7.0, 24.0]
+        }
+      }
+    },
+    {
+      "id": "btf_ws2812b_7led",
+      "name": "BTF-LIGHTING WS2812B 60 LED/m IP30 strip, 7-LED cut (envelope assumed from 5050 package, not measured)",
+      "vendor": "BTF-LIGHTING",
+      "product_url": "https://www.amazon.com/dp/B088BRY2SH",
+      "step_url": null,
+      "step_sha256": null,
+      "pcb_size_mm": [116.7, 10.0, 0.3],
+      "total_height_mm": 1.9,
+      "origin_convention": "pcb_center_bottom_z0",
+      "mounting_holes": [],
+      "viewport": null,
+      "actuation_datums": null,
+      "ports": {
+        "leads": {
+          "connector_type": "WIRE_LEADS",
+          "origin": [-58.35, 0.0, 0.8],
+          "exit_dir": [-1.0, 0.0, 0.0],
+          "plug_keepout_box": [6.0, 1.6, 5.0]
         }
       }
     }

@@ -118,11 +118,18 @@ class InsertionStep:
     delta: Vec3
     steps: int = 12
     label: str = ""
+    # Optional twist (bayonet / quarter-turn locks): right-handed rotation applied while
+    # inserting, about `rotation_axis` through `rotation_origin` in seated world coordinates.
+    # At most one rotary step is supported per insertion path.
+    rotation_deg: float = 0.0
+    rotation_axis: Vec3 = (0.0, 0.0, 1.0)
+    rotation_origin: Vec3 = (0.0, 0.0, 0.0)
+    rotation_radius_mm: float = 10.0  # Only used to express twist progress as arc travel
 
     @property
     def travel_mm(self) -> float:
-        """Total Euclidean travel distance of this insertion segment in millimeters."""
-        return _vec_norm(self.delta)
+        """Travel of this segment in millimeters (linear distance plus twist arc length)."""
+        return _vec_norm(self.delta) + abs(math.radians(self.rotation_deg)) * self.rotation_radius_mm
 
     def offset_at(self, t: float) -> Vec3:
         """Return part offset `(dx, dy, dz)` from final pose at progress `t` in `[1.0 -> 0.0]`."""
@@ -133,6 +140,9 @@ class InsertionStep:
             "delta": [float(c) for c in self.delta],
             "steps": int(self.steps),
             "label": self.label,
+            "rotation_deg": float(self.rotation_deg),
+            "rotation_axis": [float(c) for c in self.rotation_axis],
+            "rotation_origin": [float(c) for c in self.rotation_origin],
         }
 
 
@@ -151,6 +161,7 @@ class PartSpec:
     expect_detent: bool = False
     is_outer_shell: bool = False
     role: str = "printed"
+    rides_with: str = ""  # Body this one is mounted to; inherits its insertion path
 
     def to_metadata_dict(self) -> dict[str, Any]:
         return {
@@ -164,6 +175,7 @@ class PartSpec:
             "expect_detent": bool(self.expect_detent),
             "is_outer_shell": bool(self.is_outer_shell),
             "role": self.role,
+            "rides_with": self.rides_with,
         }
 
 
@@ -239,6 +251,7 @@ class HardwareRef:
     flex_zones: tuple[FlexZone, ...] = ()
     expect_detent: bool = False
     builder: Callable[[], Any] | None = None
+    rides_with: str = ""  # Body this one is mounted to; inherits its insertion path
 
     def to_metadata_dict(self) -> dict[str, Any]:
         return {
@@ -252,6 +265,7 @@ class HardwareRef:
             "flex_zones": [fz.to_metadata_dict() for fz in self.flex_zones],
             "expect_detent": bool(self.expect_detent),
             "has_builder": self.builder is not None,
+            "rides_with": self.rides_with,
         }
 
 
@@ -270,6 +284,9 @@ class CableSpec:
     min_bend_radius_mm: float = 6.0
     wire_diameter_mm: float = 2.0
     label: str = ""
+    # Offset of port_a's board from its seated pose while the cable is being connected with the
+    # enclosure open. Verifies the cable still reaches (service loop).
+    service_offset: Vec3 | None = None
 
     def to_metadata_dict(self) -> dict[str, Any]:
         return {
@@ -281,6 +298,9 @@ class CableSpec:
             "min_bend_radius_mm": float(self.min_bend_radius_mm),
             "wire_diameter_mm": float(self.wire_diameter_mm),
             "label": self.label,
+            "service_offset": (
+                None if self.service_offset is None else [float(c) for c in self.service_offset]
+            ),
         }
 
 
@@ -302,6 +322,13 @@ class SnapFitRef:
     deflection_axis: Vec3 = (1.0, 0.0, 0.0)
     print_z_axis: Vec3 = (0.0, 0.0, 1.0)
     label: str = ""
+    # Link to the real CAD: world position of the beam root at mid-thickness and mid-width, with
+    # `beam_axis` pointing root -> free tip. When set, the simulator verifies the built part really
+    # contains this beam and that it is free on both faces and past its tip.
+    root_center: Vec3 | None = None
+    free_length_mm: float | None = None  # Root -> physical free end (default: beam_length_mm)
+    probe_span: tuple[float, float] = (0.1, 0.7)  # Fraction of beam_length; keep clear of the barb
+    min_fill: float = 0.85  # Lower only for beams with a non-rectangular cross-section
 
     def to_metadata_dict(self) -> dict[str, Any]:
         return {
@@ -319,6 +346,12 @@ class SnapFitRef:
             "deflection_axis": [float(c) for c in self.deflection_axis],
             "print_z_axis": [float(c) for c in self.print_z_axis],
             "label": self.label,
+            "root_center": (
+                None if self.root_center is None else [float(c) for c in self.root_center]
+            ),
+            "free_length_mm": self.free_length_mm,
+            "probe_span": [float(c) for c in self.probe_span],
+            "min_fill": float(self.min_fill),
         }
 
 
@@ -329,10 +362,20 @@ def _validate_insertion_path(
         prefix = f"{owner_label}.insertion_path[{idx}]"
         if not _is_finite_vec3(step.delta):
             errors.append(f"{prefix}.delta must be a finite 3-tuple of floats.")
-        elif _vec_norm(step.delta) <= _AXIS_EPS:
+        elif _vec_norm(step.delta) <= _AXIS_EPS and abs(step.rotation_deg) <= _AXIS_EPS:
             errors.append(f"{prefix}.delta must be a non-zero motion vector.")
+        if not math.isfinite(step.rotation_deg):
+            errors.append(f"{prefix}.rotation_deg must be finite.")
+        if not _is_finite_vec3(step.rotation_axis) or _vec_norm(step.rotation_axis) <= _AXIS_EPS:
+            errors.append(f"{prefix}.rotation_axis must be a non-zero finite 3-tuple.")
+        if not _is_finite_vec3(step.rotation_origin):
+            errors.append(f"{prefix}.rotation_origin must be a finite 3-tuple.")
+        if not math.isfinite(step.rotation_radius_mm) or step.rotation_radius_mm <= 0.0:
+            errors.append(f"{prefix}.rotation_radius_mm must be > 0.0.")
         if step.steps < 1:
             errors.append(f"{prefix}.steps must be >= 1 (got {step.steps}).")
+    if sum(1 for step in path if step.rotation_deg) > 1:
+        errors.append(f"{owner_label}.insertion_path supports at most one rotary step.")
 
 
 def _validate_flex_zones(
@@ -389,6 +432,13 @@ class AssemblySpec:
     def hardware_map(self) -> dict[str, HardwareRef]:
         """Return a mapping of `hw.id -> HardwareRef`."""
         return {hw.id: hw for hw in self.hardware}
+
+    def effective_insertion_path(self, body: PartSpec | HardwareRef) -> tuple[InsertionStep, ...]:
+        """Return the body's own insertion path, or its carrier's when it `rides_with` one."""
+        if body.insertion_path or not body.rides_with:
+            return body.insertion_path
+        carrier = self.part_map().get(body.rides_with) or self.hardware_map().get(body.rides_with)
+        return carrier.insertion_path if carrier is not None else ()
 
     def ordered_bodies(self) -> list[PartSpec | HardwareRef]:
         """Return all parts and hardware sorted by `insertion_order` (stable on ties)."""
@@ -478,6 +528,23 @@ class AssemblySpec:
             _validate_flex_zones(owner, hw.flex_zones, errors)
 
         all_body_ids = part_ids | set(hardware_by_id.keys())
+
+        bodies_by_id: dict[str, PartSpec | HardwareRef] = {b.id: b for b in (*self.parts, *self.hardware)}
+        for body in bodies_by_id.values():
+            if not body.rides_with:
+                continue
+            carrier = bodies_by_id.get(body.rides_with)
+            if carrier is None or carrier is body:
+                errors.append(f"{body.id!r}.rides_with {body.rides_with!r} must name another body.")
+                continue
+            if carrier.rides_with:
+                errors.append(f"{body.id!r}.rides_with must name the top carrier, not a rider.")
+            if carrier.insertion_order > body.insertion_order:
+                errors.append(
+                    f"{body.id!r}.insertion_order must not precede its carrier {carrier.id!r}."
+                )
+            if body.insertion_path:
+                errors.append(f"{body.id!r} must not set both insertion_path and rides_with.")
 
         # 3. Validate RetentionChecks
         for idx, check in enumerate(self.retention_checks):
@@ -601,6 +668,8 @@ class AssemblySpec:
                 errors.append(
                     f"{owner}.min_bend_radius_mm must be > 0.0 (got {cable.min_bend_radius_mm})."
                 )
+            if cable.service_offset is not None and not _is_finite_vec3(cable.service_offset):
+                errors.append(f"{owner}.service_offset must be a finite 3-tuple.")
             if cable.wire_diameter_mm <= 0.0:
                 errors.append(
                     f"{owner}.wire_diameter_mm must be > 0.0 (got {cable.wire_diameter_mm})."
@@ -641,6 +710,15 @@ class AssemblySpec:
                 )
             if not isinstance(sf.material, str) or not sf.material.strip():
                 errors.append(f"{owner}.material must be a non-empty string.")
+
+            if sf.root_center is not None and not _is_finite_vec3(sf.root_center):
+                errors.append(f"{owner}.root_center must be a finite 3-tuple.")
+            if sf.free_length_mm is not None and sf.free_length_mm < sf.beam_length_mm:
+                errors.append(f"{owner}.free_length_mm must be >= beam_length_mm.")
+            if len(sf.probe_span) != 2 or not 0.0 <= sf.probe_span[0] < sf.probe_span[1] <= 1.0:
+                errors.append(f"{owner}.probe_span must satisfy 0 <= start < end <= 1.")
+            if not 0.0 < sf.min_fill <= 1.0:
+                errors.append(f"{owner}.min_fill must be in (0, 1].")
 
             axis_valid: dict[str, bool] = {}
             for ax_name, ax_val in (

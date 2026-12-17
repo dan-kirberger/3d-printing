@@ -1,5 +1,5 @@
 """
-Dayton Desk Alarm Beacon (Concept B v3) — Open-Back Slide-Over Shell
+LLM Deck (Concept B v3.2) — Open-Back Slide-Over Shell
 ====================================================================
 Parametric build123d model for the Bambu Lab X2D (Matte White or Matte Black
 PLA/PETG, 0% supports, prints UPSIDE-DOWN with the Top Deck flat on Z = 0).
@@ -13,8 +13,15 @@ v3 Architecture ("Open-Desk Electronics Sled + Slide-Over Shell"):
   - 47.0 mm shell height + sleek 2.6 mm overhead LED strip guide rails give >1.0 mm
     vertical clearance so the entire pre-wired Sled glides cleanly underneath the
     7-LED WS2812B strip from rear to front!
-  - Bottom 45 deg sliding dovetail grooves + 2x rear snap-detent pockets (Y = 60.0)
+  - Bottom 45 deg sliding dovetail grooves + 2x rear snap-detent pockets
     click-lock the Base Sled flush and close the rear wall cleanly.
+
+v3.2:
+  - Dome apertures take a drop-in + twist lock (notches, ledge, nubs, end stops). All of it
+    opens toward the interior, so it stays support-free printed upside-down.
+  - LED strip rails gained 45 deg retaining lips: the strip sits LEDs-up, so its adhesive
+    faces away from the deck and nothing held it before. Left/right end stops are open in
+    the middle so the pre-wired leads can exit.
 """
 
 from __future__ import annotations
@@ -40,10 +47,10 @@ from build123d import (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from lib.dayton_beacon import CFG, DaytonBeaconConfig
+from lib.llm_deck import CFG, LlmDeckConfig, ring_sector
 
 
-def build_assembled(cfg: DaytonBeaconConfig = CFG):
+def build_assembled(cfg: LlmDeckConfig = CFG):
     """Build the v3 Open-Back Slide-Over Shell in assembled desk orientation (Z = 0 on desk)."""
     W = cfg.outer_width
     D = cfg.outer_depth
@@ -158,13 +165,40 @@ def build_assembled(cfg: DaytonBeaconConfig = CFG):
                 Circle(cfg.dome_hole_d / 2.0)
         extrude(amount=-(td + 3.0), mode=Mode.SUBTRACT)
 
+        # 4b. Dome twist-lock: entry notches (full depth) + locking pockets below the ledge.
+        #     Domes turn clockwise (seen from above) by dome_twist_deg into the end stop.
+        half = cfg.dome_tab_half_deg
+        r_in, r_out = cfg.dome_hole_d / 2.0 - 0.6, cfg.dome_pocket_r
+        z_under = H - td - 0.5
+        for dx in (-cfg.dome_x, cfg.dome_x):
+            for a in cfg.dome_tab_angles:
+                entry = a + cfg.dome_twist_deg
+                for a0, a1, z_top in (
+                    (entry - half - 2.0, entry + half + 2.0, H + 1.0),
+                    (a - half - 1.0, entry + half, H - cfg.dome_ledge_t),
+                ):
+                    with BuildSketch(Plane.XY.offset(z_under)):
+                        with Locations((dx, cfg.dome_y)):
+                            Polygon(*ring_sector(r_in, r_out, a0, a1), align=None)
+                    extrude(amount=z_top - z_under, mode=Mode.SUBTRACT)
+
+                # Click nub just behind the locked tab's trailing edge
+                nub_a = math.radians(a + half + 3.5)
+                nub_c = cfg.dome_tab_r - cfg.dome_nub_bite + cfg.dome_nub_r
+                with BuildSketch(Plane.XY.offset(H - td)):
+                    with Locations(
+                        (dx + nub_c * math.cos(nub_a), cfg.dome_y + nub_c * math.sin(nub_a))
+                    ):
+                        Circle(cfg.dome_nub_r)
+                extrude(amount=td - cfg.dome_ledge_t + 0.2)
+
         # ------------------------------------------------------------------
-        # 5. Internal 7-LED WS2812B Strip Guide Rails (Z = 41.2 .. 43.8 mm)
-        #    Sleek 2.6 mm height leaves >1.0 mm vertical clearance above the
-        #    sliding Base+Faceplate Sled (max Z <= 40.1 mm)!
+        # 5. Internal 7-LED WS2812B Strip Guide Rails (Z = 40.4 .. 43.8 mm)
+        #    Leaves >1.0 mm vertical clearance above the sliding
+        #    Base+Faceplate Sled (max Z = 39.25 mm)
         # ------------------------------------------------------------------
         rail_t = 1.8
-        rail_h = 2.6
+        rail_h = cfg.strip_channel_h
         rail_y_off = cfg.strip_w / 2.0 + rail_t / 2.0
 
         with BuildSketch(Plane.XY.offset(inner_z_top)):
@@ -182,9 +216,30 @@ def build_assembled(cfg: DaytonBeaconConfig = CFG):
                     (sign * 58.2, cfg.dome_y + rail_y_off),
                 ):
                     Rectangle(6.0, rail_t)
-                with Locations((sign * (cfg.strip_len / 2.0 + 0.9), cfg.dome_y)):
-                    Rectangle(1.8, cfg.strip_w + 2.0 * rail_t)
+                # End stops, open in the middle so soldered leads can exit
+                stop_w = 3.9
+                stop_x = sign * (cfg.strip_len / 2.0 + 0.9)
+                stop_y = cfg.strip_w / 2.0 + rail_t - stop_w / 2.0
+                with Locations((stop_x, cfg.dome_y - stop_y), (stop_x, cfg.dome_y + stop_y)):
+                    Rectangle(1.8, stop_w)
             extrude(amount=-rail_h)
+
+        # 5b. 45 deg retaining lips under the strip (support-free upside-down)
+        lip_top = inner_z_top - cfg.strip_space_t
+        lip_bot = inner_z_top - rail_h
+        y_wall = cfg.strip_w / 2.0 + 0.2      # 0.2 mm embedded in the rail
+        y_lip = cfg.strip_w / 2.0 - cfg.strip_lip
+        for x0, lip_len in ((-60.0, 4.8), (-24.0, 8.0), (16.0, 8.0), (55.2, 4.8)):
+            for side in (-1.0, 1.0):
+                with BuildSketch(Plane.YZ.offset(x0)):
+                    Polygon(
+                        (cfg.dome_y + side * y_wall, lip_top + 0.2),
+                        (cfg.dome_y + side * y_lip, lip_top - cfg.strip_lip),
+                        (cfg.dome_y + side * y_lip, lip_bot),
+                        (cfg.dome_y + side * y_wall, lip_bot),
+                        align=None,
+                    )
+                extrude(amount=lip_len)
 
         # ------------------------------------------------------------------
         # 6. Bottom 45 deg Sliding Dovetail Grooves + Rear Snap-Detent Pockets
@@ -209,8 +264,8 @@ def build_assembled(cfg: DaytonBeaconConfig = CFG):
             )
         extrude(amount=-(D - y_start + 2.0), mode=Mode.SUBTRACT)
 
-        # 2x Tactile Snap-Detent Pockets (Y = 60.0 mm, Z = 0 .. z_skirt, 0% overhang!)
-        det_y = cfg.base_detent_y          # 60.0 mm
+        # 2x Tactile Snap-Detent Pockets (Z = 0 .. z_skirt, 0% overhang!)
+        det_y = cfg.base_detent_y
         det_hl = cfg.base_detent_len / 2.0 # 2.5 mm
         det_r = cfg.base_detent_r          # 0.55 mm
         for sign in (-1.0, 1.0):
@@ -232,15 +287,15 @@ def build_assembled(cfg: DaytonBeaconConfig = CFG):
 
     result = part.part
     result.color = Color(0x262930)
-    result.label = "dayton_beacon_body"
+    result.label = "llm_deck_body"
     return result
 
 
-def build(cfg: DaytonBeaconConfig = CFG):
+def build(cfg: LlmDeckConfig = CFG):
     """Return print-oriented Main Wedge Body (upside-down, Top Deck flat on Z = 0)."""
     p = build_assembled(cfg)
     p = p.rotate(Axis.X, 180.0)
     p = p.move(Location((0.0, cfg.outer_depth, cfg.outer_height)))
     p.color = Color(0x262930)
-    p.label = "dayton_beacon_body"
+    p.label = "llm_deck_body"
     return p

@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 """
-Local Dayton Host Simulator (stdlib-only, zero pyserial required on macOS/Linux).
+Local Host Simulator (stdlib-only, zero pyserial required on macOS/Linux).
 
-Talks NDJSON to the Dayton Desk Alarm Beacon over CircuitPython's dedicated
+Talks NDJSON to the LLM Deck over CircuitPython's dedicated
 `usb_cdc.data` serial port so you can test live updates and physical knob
 `{"event":"clear"}` callbacks before wiring into the Electron app.
 
 Examples:
   # Interactive desk tester (auto-selects usb_cdc.data port)
-  uv run python firmware/dayton_beacon/mock_dayton.py
+  uv run python firmware/llm_deck/mock_host.py
 
   # One-shot state push
-  uv run python firmware/dayton_beacon/mock_dayton.py --inflight 4 --needs-you 1 --done 0
+  uv run python firmware/llm_deck/mock_host.py --inflight 4 --needs-you 1 --done 0
 
   # Explicit serial port override
-  uv run python firmware/dayton_beacon/mock_dayton.py --port /dev/cu.usbmodem14203
+  uv run python firmware/llm_deck/mock_host.py --port /dev/cu.usbmodem14203
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ def send_json(fd: int, payload: dict) -> None:
 
 def run_interactive(fd: int) -> int:
     state = {"inflight": 3, "needs_you": 0, "done": 0}
-    print("\n=== Dayton Mock Host (Interactive) ===")
+    print("\n=== Mock Host (Interactive) ===")
     print("  Commands:")
     print("    + / -   : Increment / decrement in-flight sessions")
     print("    0..9    : Set exact in-flight count")
@@ -150,7 +150,7 @@ def run_interactive(fd: int) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Mock Dayton host for Dayton Desk Alarm Beacon")
+    parser = argparse.ArgumentParser(description="Mock host for LLM Deck")
     parser.add_argument("--port", default=None, help="Serial port path (auto-detects usb_cdc.data by default)")
     parser.add_argument("--inflight", type=int, default=None, help="One-shot in-flight session count")
     parser.add_argument("--needs-you", type=int, default=None, help="One-shot needs_you flag (0 or 1+)")
@@ -166,7 +166,7 @@ def main() -> int:
             print("Detected ports:", ports)
         return 1
 
-    print(f"Connecting to Dayton Beacon on {port} ...")
+    print(f"Connecting to LLM Deck on {port} ...")
     fd = open_serial_raw(port)
     try:
         one_shot = any(v is not None for v in (args.inflight, args.needs_you, args.done)) or args.sample

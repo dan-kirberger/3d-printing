@@ -1,10 +1,10 @@
-"""Dayton Deck (`dayton_beacon`) v1 vs. v2 parametric CAD regression fixtures.
+"""LLM Deck (`llm_deck`) v1 vs. v2 parametric CAD regression fixtures.
 
 Faithfully models the mechanical enclosure geometry and verified Adafruit vendor
 hardware (`adafruit_5768` Prop-Maker Feather, `adafruit_938` 1.3" STEMMA QT OLED,
-`adafruit_5880` I2C QT Rotary Encoder) for the Dayton Deck desktop console:
+`adafruit_5880` I2C QT Rotary Encoder) for the LLM Deck desktop console:
 
-- `build_dayton_deck_v1_spec()`: Reproduces all four real-world v1 physical bugs:
+- `build_llm_deck_v1_spec()`: Reproduces all four real-world v1 physical bugs:
     1. Flat open front rebate (no retaining lip) allowing the faceplate to escape
        forward along `-Y` with `0.000 mm³` resistance.
     2. Slide-in rear base missing snap-detent bumps (`0.000 mm³` resistance along `+Y`).
@@ -14,7 +14,7 @@ hardware (`adafruit_5768` Prop-Maker Feather, `adafruit_938` 1.3" STEMMA QT OLED
        its `stemma` port keep-out AND stretching the `50 mm` STEMMA QT harness from
        `oled.stemma_left` -> `feather.stemma` well past its slack budget.
 
-- `build_dayton_deck_v2_spec()`: Reproduces the corrected v2 mechanical architecture:
+- `build_llm_deck_v2_spec()`: Reproduces the corrected v2 mechanical architecture:
     1. Enclosed front C-channel bezel lip capturing the upward-sliding faceplate on
        all 6 axes (`±X, ±Y, ±Z`) once the slide-in rear base locks in underneath.
     2. Symmetric snap-detent bumps engaging cleanly inside declared `FlexZone`s at
@@ -49,7 +49,7 @@ from models.lib.assembly_spec import (
 )
 
 # ---------------------------------------------------------------------------
-# Shared Dayton Deck Enclosure Constants (mm)
+# Shared LLM Deck Enclosure Constants (mm)
 # ---------------------------------------------------------------------------
 
 OUTER_W = 136.0       # X in [-68.0, +68.0]
@@ -121,7 +121,7 @@ def _box_from_bounds(
 
 
 def build_bezel(*, front_retaining_lip: bool, with_detent_ridges: bool, with_usbc_cutout: bool) -> Part:
-    """Build the Dayton Deck outer bezel housing (`X=-68..68, Y=0..76, Z=0..54`)."""
+    """Build the LLM Deck outer bezel housing (`X=-68..68, Y=0..76, Z=0..54`)."""
     with BuildPart() as bp:
         # Left wall, right wall, and top shell
         _box_from_bounds(-68.0, -65.0, 0.0, OUTER_D, 0.0, OUTER_H)
@@ -283,12 +283,12 @@ def build_knob(*, v2_clearance: bool) -> Part:
 # ---------------------------------------------------------------------------
 
 
-def build_dayton_deck_v1_spec() -> AssemblySpec:
-    """Build the Dayton Deck v1 `AssemblySpec` exhibiting all four real-world failures."""
+def build_llm_deck_v1_spec() -> AssemblySpec:
+    """Build the LLM Deck v1 `AssemblySpec` exhibiting all four real-world failures."""
     return AssemblySpec(
-        name="dayton_beacon_v1",
+        name="llm_deck_v1",
         description=(
-            "Dayton Deck v1 baseline enclosure reproducing all four real-world mechanical "
+            "LLM Deck v1 baseline enclosure reproducing all four real-world mechanical "
             "and wiring bugs (faceplate forward escape, missing base detent, bottomed-out "
             "knob click clash, and far-right Feather port clash + over-stretched 50 mm cable)."
         ),
@@ -435,13 +435,13 @@ def build_dayton_deck_v1_spec() -> AssemblySpec:
     )
 
 
-def build_dayton_deck_v2_spec() -> AssemblySpec:
-    """Build the Dayton Deck v2 `AssemblySpec` passing every kinematic, wiring, and snap-fit check."""
+def build_llm_deck_v2_spec() -> AssemblySpec:
+    """Build the LLM Deck v2 `AssemblySpec` passing every kinematic, wiring, and snap-fit check."""
     fx, fy, _ = FEATHER_V2_LOC
     return AssemblySpec(
-        name="dayton_beacon_v2",
+        name="llm_deck_v2",
         description=(
-            "Dayton Deck v2 redesigned enclosure with enclosed C-channel front lip, "
+            "LLM Deck v2 redesigned enclosure with enclosed C-channel front lip, "
             "symmetric rear base snap-detents, far-left Feather snap-over PCB tray, "
             "3.0 mm knob click clearance, clean 50 mm STEMMA QT routing, and XY-printed PLA clip."
         ),

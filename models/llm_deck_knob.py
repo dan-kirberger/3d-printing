@@ -1,5 +1,5 @@
 """
-Dayton Desk Alarm Beacon (Concept B v2) — Knurled 6mm D-Shaft Rotary Knob
+LLM Deck (Concept B v2) — Knurled 6mm D-Shaft Rotary Knob
 =========================================================================
 Parametric build123d model for the Bambu Lab X2D (Matte Black PLA/PETG,
 0% supports, prints flat on Z = 0).
@@ -41,10 +41,10 @@ from build123d import (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from lib.dayton_beacon import CFG, DaytonBeaconConfig
+from lib.llm_deck import CFG, LlmDeckConfig
 
 
-def build(cfg: DaytonBeaconConfig = CFG):
+def build(cfg: LlmDeckConfig = CFG):
     """Build the v2 Knurled 6mm D-Shaft Rotary Knob resting flat on Z = 0."""
     outer_r = cfg.knob_outer_d / 2.0  # 11.0 mm
     H = cfg.knob_height               # 11.5 mm
@@ -115,5 +115,5 @@ def build(cfg: DaytonBeaconConfig = CFG):
     bb = result.bounding_box()
     result = result.move(Location((0.0, 0.0, -bb.min.Z)))
     result.color = Color(0x1E2128)
-    result.label = "dayton_beacon_knob"
+    result.label = "llm_deck_knob"
     return result

@@ -1,5 +1,5 @@
 """
-Dayton Desk Alarm Beacon (Concept B v3.1) — Flat-Printed Front Faceplate
+LLM Deck (Concept B v3.1) — Flat-Printed Front Faceplate
 ========================================================================
 Parametric build123d model for the Bambu Lab X2D (Matte Black or Matte White
 PLA/PETG, 0% supports, prints FACE-DOWN flat on Z = 0).
@@ -38,10 +38,10 @@ from build123d import (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from lib.dayton_beacon import CFG, DaytonBeaconConfig
+from lib.llm_deck import CFG, LlmDeckConfig
 
 
-def build(cfg: DaytonBeaconConfig = CFG):
+def build(cfg: LlmDeckConfig = CFG):
     """
     Build the v3.1 Front Faceplate in print orientation (front visible face
     at Z = 0, rear PCB cradles extending upward in +Z, 0% supports).
@@ -196,5 +196,5 @@ def build(cfg: DaytonBeaconConfig = CFG):
     bb = result.bounding_box()
     result = result.move(Location((0.0, 0.0, -bb.min.Z)))
     result.color = Color(0x454A54)
-    result.label = "dayton_beacon_faceplate"
+    result.label = "llm_deck_faceplate"
     return result

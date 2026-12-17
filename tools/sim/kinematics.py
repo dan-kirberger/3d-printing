@@ -47,6 +47,7 @@ SEATED_CLASH_THRESHOLD_MM3: float = 0.05
 DETENT_MIN_DEFAULT_MM3: float = 0.05
 RETENTION_BLOCK_THRESHOLD_MM3: float = 0.05
 BBOX_OVERLAP_EPS: float = 1e-7
+_BROAD_PHASE_MIN_SOLIDS = 4  # Boards with at least this many candidate solids get a box pre-check
 _ZERO_VEC3: Vec3 = (0.0, 0.0, 0.0)
 
 # Per-report shape cache keyed by id(report) with weakref.finalize cleanup so
@@ -257,6 +258,35 @@ def _safe_boolean_intersect(shape_a: Any, shape_b: Any) -> Any | None:
     return inter
 
 
+def _aabb_box(aabb: _AABB, pad: float = 0.05) -> Any:
+    """Return a solid box covering `aabb` with a small margin."""
+    lo = (aabb.min_x - pad, aabb.min_y - pad, aabb.min_z - pad)
+    hi = (aabb.max_x + pad, aabb.max_y + pad, aabb.max_z + pad)
+    center = tuple((a + b) / 2.0 for a, b in zip(lo, hi, strict=True))
+    return Box(*(b - a for a, b in zip(lo, hi, strict=True))).moved(Location(center))
+
+
+def _solids_near(many: _IndexedShape, other: _IndexedShape) -> set[int]:
+    """Indices of `many.solids` whose bounding box contains any material of `other`.
+
+    Vendor boards carry dozens of detailed component solids. Testing their plain boxes against
+    the local region of the enclosure is far cheaper than detailed booleans, and conservative:
+    a component whose box is empty cannot clash.
+    """
+    local = _safe_boolean_intersect(other.shape, _aabb_box(many.aabb))
+    if local is None:
+        return set()
+    local_idx = _IndexedShape.from_shape(local)
+    return {
+        i
+        for i, aabb in enumerate(many.solid_aabbs)
+        if any(
+            aabb.overlaps(b) and _safe_boolean_intersect(solid, _aabb_box(aabb)) is not None
+            for solid, b in zip(local_idx.solids, local_idx.solid_aabbs, strict=True)
+        )
+    }
+
+
 def intersect_indexed(a: _IndexedShape, b: _IndexedShape) -> tuple[float, Any | None]:
     """Fast AABB-filtered exact intersection returning `(volume_mm3, inter_shape | None)`."""
     if not a.aabb.overlaps(b.aabb):
@@ -276,7 +306,12 @@ def intersect_indexed(a: _IndexedShape, b: _IndexedShape) -> tuple[float, Any | 
                 hit_a_indices.add(ia)
                 hit_b_indices.add(ib)
 
-    if not hit_a_indices:
+    if len(hit_a_indices) >= _BROAD_PHASE_MIN_SOLIDS:
+        hit_a_indices &= _solids_near(a, b)
+    if len(hit_b_indices) >= _BROAD_PHASE_MIN_SOLIDS:
+        hit_b_indices &= _solids_near(b, a)
+
+    if not hit_a_indices or not hit_b_indices:
         return 0.0, None
 
     sub_a = (
@@ -407,6 +442,30 @@ def _sample_insertion_path(
     return samples
 
 
+def _sample_insertion_rotations(path: tuple[InsertionStep, ...]) -> list[float]:
+    """Return the remaining twist angle (deg) for each `_sample_insertion_path` sample."""
+    angles: list[float] = []
+    for seg_idx, step in enumerate(path):
+        remaining = sum(later.rotation_deg for later in path[seg_idx + 1 :])
+        for k in range(0 if seg_idx == 0 else 1, step.steps + 1):
+            angles.append(-((1.0 - k / step.steps) * step.rotation_deg + remaining))
+    return angles
+
+
+def _pose_on_path(
+    body_idx: _IndexedShape,
+    path: tuple[InsertionStep, ...],
+    offset: Vec3,
+    angle_deg: float,
+) -> _IndexedShape:
+    """Pose a seated body at one insertion sample (twist about the seated axis, then translate)."""
+    if abs(angle_deg) > 1e-9:
+        rotary = next(step for step in path if step.rotation_deg)
+        axis = Axis(rotary.rotation_origin, rotary.rotation_axis)
+        body_idx = _IndexedShape.from_shape(body_idx.shape.rotate(axis, angle_deg))
+    return body_idx.translated(offset)
+
+
 def _measure_overlap_with_flex(
     candidate: _IndexedShape,
     installed: dict[str, _IndexedShape],
@@ -448,7 +507,8 @@ def run_kinematics(spec: AssemblySpec, report: SimulationReport) -> None:
         body_idx = indexed_shapes[body.id]
         per_zone, flex_union = _build_flex_zone_geometry(body.flex_zones)
 
-        if not body.insertion_path:
+        path = spec.effective_insertion_path(body)
+        if not path:
             total_mm3, flex_mm3, rigid_mm3, _, clashing = _measure_overlap_with_flex(
                 body_idx, installed, per_zone, flex_union
             )
@@ -505,7 +565,17 @@ def run_kinematics(spec: AssemblySpec, report: SimulationReport) -> None:
             continue
 
         # Multi-step swept insertion path
-        pose_grid = _sample_insertion_path(body.insertion_path)
+        pose_grid = _sample_insertion_path(path)
+        rot_grid = _sample_insertion_rotations(path)
+        # A rider travels together with its carrier and co-riders, so while moving it can only hit
+        # bodies outside that group. Fit against the group itself is checked at the seated pose.
+        moving_group = (
+            {body.rides_with}
+            | {b.id for b in ordered_bodies if b.rides_with == body.rides_with}
+            if body.rides_with
+            else set()
+        )
+        stationary = {k: v for k, v in installed.items() if k not in moving_group}
         total_travel = pose_grid[-1][1]
         samples: list[TrajectorySample] = []
         rigid_trace: list[float] = []
@@ -516,9 +586,10 @@ def run_kinematics(spec: AssemblySpec, report: SimulationReport) -> None:
         peak_rigid = 0.0
 
         for idx_s, (t_val, travel_mm, offset) in enumerate(pose_grid):
-            moved = body_idx.translated(offset)
+            is_final = idx_s == len(pose_grid) - 1
+            moved = _pose_on_path(body_idx, path, offset, 0.0 if is_final else rot_grid[idx_s])
             total_mm3, flex_mm3, rigid_mm3, zone_mm3, clashing = _measure_overlap_with_flex(
-                moved, installed, per_zone, flex_union
+                moved, installed if is_final else stationary, per_zone, flex_union
             )
             all_clashing.update(clashing)
             rigid_trace.append(rigid_mm3)
@@ -530,7 +601,6 @@ def run_kinematics(spec: AssemblySpec, report: SimulationReport) -> None:
                 peak_rigid = rigid_mm3
                 worst_rigid_travel = travel_mm
 
-            is_final = idx_s == len(pose_grid) - 1
             in_flex = (flex_mm3 > 1e-6) and (rigid_mm3 <= RIGID_CLASH_THRESHOLD_MM3)
             if rigid_mm3 > RIGID_CLASH_THRESHOLD_MM3:
                 event = "hard_clash"

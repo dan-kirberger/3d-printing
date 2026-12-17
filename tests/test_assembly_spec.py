@@ -581,6 +581,14 @@ def test_simulate_assembly_dispatches_to_mocked_plugin_runners(
     monkeypatch.setitem(sys.modules, "models.lib.snap_fit", fake_snap)
     monkeypatch.setitem(sys.modules, "tools.sim.video", fake_video)
 
+    fake_coverage = types.ModuleType("tools.sim.coverage")
+
+    def _run_coverage(spec: AssemblySpec, report: SimulationReport) -> None:
+        calls.append("coverage")
+
+    fake_coverage.run_coverage = _run_coverage  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "tools.sim.coverage", fake_coverage)
+
     spec = _make_valid_spec()
     report = simulate_assembly.simulate_assembly(
         spec,
@@ -594,6 +602,7 @@ def test_simulate_assembly_dispatches_to_mocked_plugin_runners(
         "actuation",
         "cables",
         "snap:lid_clip_left",
+        "coverage",
         "video:mp4",
         "video:gif",
     ]

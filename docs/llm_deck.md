@@ -1,11 +1,12 @@
-# Dayton Desk Alarm Beacon (Concept B)
+# LLM Deck (Concept B)
 
-USB-C desktop status companion for the **Dayton** Electron LLM harness wrapper — featuring **two frosted 3D-printed industrial alarm domes** (`Needs You` + `Done`), a **retro `1.3"` `128×64` monochrome OLED 8-bit session counter & scrolling stock-ticker graph**, and a **push-to-clear / twist-to-dim rotary knob**, powered 100% over a single USB-C cable with zero soldering.
+USB-C desktop status companion for an Electron LLM harness app — featuring **two frosted 3D-printed industrial alarm domes** (`Needs You` + `Done`), a **retro `1.3"` `128×64` monochrome OLED 8-bit session counter & scrolling stock-ticker graph**, and a **push-to-clear / twist-to-dim rotary knob**, powered 100% over a single USB-C cable with zero soldering.
 
-- **Firmware folder:** [`firmware/dayton_beacon/`](../firmware/dayton_beacon/)
+- **Project handoff (status, next steps, history):** [`docs/projects/llm_deck.md`](projects/llm_deck.md)
+- **Firmware folder:** [`firmware/llm_deck/`](../firmware/llm_deck/)
 - **Target Board:** `Adafruit RP2040 Prop-Maker Feather` (`PID 5768`, CircuitPython board ID `adafruit_feather_rp2040_prop_maker`)
-- **Companion CAD models (planned):** `models/dayton_beacon_*.py` (Matte Black PLA/PETG wedge + `PETG Translucent Clear` fluted Fresnel domes + 3D-printed knurled encoder knob)
-- **Status:** `[/]` Electronics bench bring-up (OLED + rotary encoder + Prop-Maker Feather); waiting on WS2812B LED strip & translucent PETG filament for domes and enclosure.
+- **Companion CAD models (v3.2):** [`models/llm_deck_*.py`](../models/) (Matte Black PLA/PETG wedge + `PETG Translucent Clear` twist-lock Fresnel domes + 3D-printed knurled encoder knob), verified by [`models/llm_deck_assembly.py`](../models/llm_deck_assembly.py)
+- **Status:** `[/]` Electronics bench bring-up (OLED + rotary encoder + Prop-Maker Feather) verified; v3.2 enclosure designed and simulated, not yet printed. See [Enclosure v3.2](#5-enclosure-v32).
 
 ---
 
@@ -27,7 +28,7 @@ USB-C desktop status companion for the **Dayton** Electron LLM harness wrapper �
 
 ```mermaid
 flowchart LR
-    HOST["Work Laptop / Dayton Electron App<br/>(WebSerial JSON over USB-C)"] <-->|"Single USB-C Cable<br/>(Power ~120 mA + usb_cdc.data)"| MCU["Adafruit RP2040<br/>Prop-Maker Feather<br/>(PID 5768)"]
+    HOST["Host computer / LLM app<br/>(WebSerial JSON over USB-C)"] <-->|"Single USB-C Cable<br/>(Power ~120 mA + usb_cdc.data)"| MCU["Adafruit RP2040<br/>Prop-Maker Feather<br/>(PID 5768)"]
 
     MCU <-->|"STEMMA QT #1 (50 mm)"| OLED["1.3&quot; 128x64 OLED<br/>(PID 938 · SSD1306)<br/>I2C 0x3D / 0x3C"]
     OLED <-->|"STEMMA QT #2 (50 mm)"| ENC["I2C QT Rotary Encoder<br/>(PID 5880 · Seesaw)<br/>I2C 0x36"]
@@ -47,7 +48,7 @@ flowchart LR
 
 ## 3. Work-Laptop Security (No USB Flash Drives)
 
-Corporate DLP policies block **USB Mass Storage Class (`0x08`)**. Once bench testing at home is complete, set `WORK_STEALTH_MODE = True` in [`firmware/dayton_beacon/boot.py`](../firmware/dayton_beacon/boot.py) and power-cycle the board:
+Corporate DLP policies block **USB Mass Storage Class (`0x08`)**. Once bench testing at home is complete, set `WORK_STEALTH_MODE = True` in [`firmware/llm_deck/boot.py`](../firmware/llm_deck/boot.py) and power-cycle the board:
 
 - Disables `CIRCUITPY` USB mass storage (`storage.disable_usb_drive()`), USB MIDI, and USB HID keyboard.
 - Exposes **only** the dedicated `usb_cdc.data` serial port (`console=False, data=True`).
@@ -56,7 +57,7 @@ Corporate DLP policies block **USB Mass Storage Class (`0x08`)**. Once bench tes
   2. **CircuitPython Safe Mode** → double-tap `RESET` during the yellow boot flash to skip `boot.py` and mount `CIRCUITPY`.
   3. **RP2040 Silicon ROM Bootloader** → hold `BOOT` + tap `RESET` to mount `RPI-RP2` (always reachable regardless of `boot.py`).
 
-*(Planned enclosure will include labeled rear paperclip pinholes for both `BOOT` and `RESET`.)*
+*The enclosure has no `BOOT`/`RESET` pinholes: both buttons press straight down on the board, out of reach from the rear wall. Use recovery option 1, or slide the sled out for options 2 and 3.*
 
 ---
 
@@ -64,7 +65,7 @@ Corporate DLP policies block **USB Mass Storage Class (`0x08`)**. Once bench tes
 
 Newline-delimited JSON over `usb_cdc.data` (115200 nominal baud; USB CDC runs at native USB speed):
 
-### Host (Dayton) → Beacon
+### Host → Deck
 ```json
 {"inflight": 4, "needs_you": 1, "done": 1}
 ```
@@ -73,20 +74,41 @@ Newline-delimited JSON over `usb_cdc.data` (115200 nominal baud; USB CDC runs at
 - `done` *(int/bool)* — Lights Right Alarm Dome (`Done & Unread`, steady emerald green).
 - `sample` *(optional bool)* — Force an immediate ticker graph step on state change (otherwise the ticker samples automatically on a rolling interval, default `30 s` in live mode / `1.8 s` in demo mode).
 - `ping` *(optional bool)* — Keepalive heartbeat without changing counts.
-- **Stale / Sleep Protection:** If Dayton stops sending updates/heartbeats for `90 s`, the beacon automatically dims down to standby instead of leaving a stale alert glowing overnight.
+- **Stale / Sleep Protection:** If the host app stops sending updates/heartbeats for `90 s`, the deck automatically dims down to standby instead of leaving a stale alert glowing overnight.
 
-### Beacon → Host (Dayton)
+### Deck → Host
 ```json
 {"event": "clear", "brightness": 0.45}
 ```
-- Sent immediately when the user presses the rotary knob (`clear` clears local alarm domes immediately *and* notifies Dayton so the app can mark flags/unread state cleared).
+- Sent immediately when the user presses the rotary knob (`clear` clears local alarm domes immediately *and* notifies the host app so the app can mark flags/unread state cleared).
 - `{"event": "ready", "fw": "0.1.0", "mode": "demo"}` sent once on boot/connect.
 
 ---
 
-## 5. Build Roadmap
+## 5. Enclosure v3.2
 
-1. **Bench Bring-Up (Now):** Plug `PID 5768 → PID 938 → PID 5880` with `2× PID 4399` cables, flash `firmware/dayton_beacon/`, verify OLED ticker + knob push/twist + `mock_dayton.py` USB JSON.
+| Part | File | Change from v3.1 |
+| --- | --- | --- |
+| Shell | `llm_deck_body.py` | Twist-lock dome apertures, lips that hold the LED strip up, open strip end stops for the leads |
+| Sled | `llm_deck_base.py` | Feather latch freed from the board ledge, OLED backstop ribs, free-ended rear detent springs, front ears that stop the sled drooping when lifted, `RESET` pinhole removed |
+| Domes (pair) | `llm_deck_domes.py` | Three twist-lock tabs |
+| Faceplate, knob | `llm_deck_faceplate.py`, `llm_deck_knob.py` | Unchanged |
+
+**Assembly**
+1. Bow the LED strip slightly and press it up past the lips inside the shell: LEDs toward the deck, lead end on the left seen from the front. Let the leads hang out the open back.
+2. Slip the Feather's right edge under the fixed lip, then press the left edge down past the latch.
+3. Press the OLED and encoder into the faceplate, connect both STEMMA QT cables, and dock the faceplate on the front of the sled.
+4. With the sled behind the shell, screw the strip leads into `5V` / `NEO` / `GND`. Leave about `120 mm` of lead (`65 mm` is the bare minimum).
+5. Slide the sled forward until both rear detents click, then press on the knob.
+6. Drop each dome in with its tabs in the notches and twist clockwise about `35°` until it clicks and stops. Twist back to remove.
+
+**Not measured yet:** the simulation assumes the strip is `10.0 mm` wide and `1.9 mm` tall in total. Check the real strip before printing the shell; the lips leave `2.2 mm`.
+
+---
+
+## 6. Build Roadmap
+
+1. **Bench Bring-Up (Now):** Plug `PID 5768 → PID 938 → PID 5880` with `2× PID 4399` cables, flash `firmware/llm_deck/`, verify OLED ticker + knob push/twist + `mock_host.py` USB JSON.
 2. **LED Strip & Dome Test:** Screw in 7-LED segment of `B088BRY2SH` WS2812B strip; test-print translucent PETG fluted Fresnel dome prototypes on the X2D.
-3. **Parametric Enclosure (`build123d`):** Design Concept B angled matte-black wedge (~`135 × 55 × 45 mm`) with snap-in fluted domes, custom knurled D-shaft encoder knob, rear `BOOT`/`RESET` pinholes, rear USB-C relief, and corner rubber-foot recesses.
-4. **Dayton Electron Hookup:** Drop `firmware/dayton_beacon/electron_bridge.ts` into Dayton, enable `WORK_STEALTH_MODE = True` at home, and take it to the office!
+3. **Parametric Enclosure (`build123d`):** Print and fit-check v3.2 (section 5).
+4. **App hookup:** Drop `firmware/llm_deck/electron_bridge.ts` into the host app, enable `WORK_STEALTH_MODE = True` at home, and take it to the office!

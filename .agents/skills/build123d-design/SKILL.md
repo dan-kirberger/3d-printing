@@ -63,7 +63,9 @@ Whenever designing an adapter, add-on, or multi-plate interlocking system that m
 3. Export a combined preview STL in scratch and render a 6-view sheet with `tools/inspect_part.py` to visually confirm alignment and ergonomics before handoff.
 
 ### Programmatic Assembly Simulation (`ASSEMBLY_SPEC` & Snap-Fits)
-For multi-part mechanical enclosures, snap-fit lids, sliding bases, or assemblies with moving actuators and internal cabling, declare an `ASSEMBLY_SPEC` (or `build_assembly_spec()`) in `models/<project>_assembly.py` using `models/lib/assembly_spec.py`:
+For multi-part mechanical enclosures, snap-fit lids, sliding bases, or assemblies with moving actuators and internal cabling, declare an `ASSEMBLY_SPEC` (or `build_assembly_spec()`) in `models/<project>_assembly.py` using `models/lib/assembly_spec.py` (worked example: `models/llm_deck_assembly.py`):
+- **Fetch vendor CAD first:** run `uv run python tools/fetch_cad_part.py <part_id>` for every `HardwareRef`. Without the cached STEP, specs fall back to coarse proxy blocks that can report false clashes around board components. Note which geometry a result came from.
+- **Iterate fast, then run everything:** use `--checks kinematics,retention` (any of `kinematics,retention,actuation,cables,snap_fits,coverage`) while editing, then one full run before handoff. Add `--json` for per-check metrics. Exit code is non-zero on any `FAIL`.
 - **Run full simulation + animation:**
   ```bash
   uv run python tools/simulate_assembly.py models/<project>_assembly.py --video
@@ -71,6 +73,15 @@ For multi-part mechanical enclosures, snap-fit lids, sliding bases, or assemblie
   Verifies swept multi-step insertion trajectories (with `FlexZone` snap-detent detection), 6-DOF post-assembly retention (`assert_blocked`, `assert_detent`, `allow_free`), functional actuation sweeps (`linear` click-travel, `rotary` spin, external `plug_sweep`), port keep-out & 3D cable slack routing, and renders a headless MP4/GIF cutaway animation in `renders/`.
 - **Batch CI check across all assemblies:** `uv run python tools/simulate_assembly.py --all --no-video`
 - **Analytical cantilever snap-fit & Z-layer orientation check (`models/lib/snap_fit.py`):** Declare each printed retention clip as a `SnapFitRef` (or call `analyze_cantilever_snap()` directly) to check peak bending strain against PLA/PETG/ABS/ASA limits, tactile insertion/retention forces, and **FDM Z-layer delamination risk** (flags clips whose bending tension pulls across Z layer lines instead of continuous XY perimeters).
+
+#### What a green run does *not* prove
+The simulator only answers questions the spec asks, and treats parts as rigid. All-green is not "ready to print" until these are covered. The `coverage` checks `WARN` about the gaps they can detect (unprobed directions, unswept bodies, unlinked snap-fits, missing vendor CAD). Close each one or say why it is deliberate:
+- **Retain every loose part, not just the shell.** Add a `RetentionCheck` for each board, dome, lid, and sled, covering all directions it could leave (including `-Z`: what happens when the user picks it up?). Friction-only fits show up as `escaped freely`; either add a positive stop or record the friction fit as a deliberate choice.
+- **`SnapFitRef` numbers are typed in, so link them to the CAD.** Set `root_center` (world position of the beam root at mid-thickness and mid-width, `beam_axis` pointing to the free tip) and the simulator verifies the beam is really solid there, free on both faces, and free at its tip. Without it, a latch fused to its neighbor still passes. Add `free_length_mm` when the beam continues past the barb, and lower `min_fill` only for beveled sections. A slot closed at both ends is not a cantilever (roughly 8x the strain at the same dimensions). Measure `deflection_mm` as the real worst-case overlap.
+- **Model the real assembly order.** Boards mounted on a sled or faceplate should set `rides_with="<carrier_id>"` so they are swept with it. For twist locks, add an `InsertionStep` with `rotation_deg` (one rotary step per path; positive is counter-clockwise seen from the axis tip). The video renderer shows only the translation.
+- **Include everything physical.** Declare LED strips and wiring too, using a registry entry with `"step_url": null` if the vendor publishes no CAD, and label guessed dimensions as assumed. Set `CableSpec.service_offset` to the open-enclosure position of `port_a`'s board to verify the cable reaches while you connect it.
+- **Check access holes against their target.** Confirm reset/boot pinholes line up with the button *and* push along its actuation axis.
+- **Be suspicious of `ignore_parts` and wide `FlexZone` boxes:** each one hides real clashes. Keep them minimal and explain why.
 
 ## 6. Handoff
 1. **Stage a print-ready bundle** in `exports/to_print/<batch_name>/` containing pure copies of the exact `.step` files to print right now (prefixed with quantities like `1x_<name>.step`, `2x_<name>.step`) plus a short `PRINT_NOTES.txt` (material, layer height, walls, infill, supports, optional parts). Duplicates are intentional and git-ignored so parallel sessions stay cleanly separated.

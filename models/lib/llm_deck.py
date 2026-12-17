@@ -1,18 +1,18 @@
 """
-Shared Parametric Configuration & Helpers — Dayton Desk Alarm Beacon (Concept B)
+Shared Parametric Configuration & Helpers — LLM Deck (Concept B)
 ================================================================================
 Single source of truth for all 5 printable parts and the digital assembly check:
-  - models/dayton_beacon_body.py       (Main Matte Black wedge shell, prints top-down)
-  - models/dayton_beacon_faceplate.py  (Flat-printed front bezel for OLED + Encoder)
-  - models/dayton_beacon_base.py       (Slide-in bottom plate + Feather cradle + feet)
-  - models/dayton_beacon_domes.py      (2x Fluted translucent PETG Fresnel domes)
-  - models/dayton_beacon_knob.py       (Knurled 6mm D-shaft rotary knob)
-  - models/dayton_beacon_assembly.py   (Full digital assembly + 0.000 mm^3 clash check)
+  - models/llm_deck_body.py       (Main Matte Black wedge shell, prints top-down)
+  - models/llm_deck_faceplate.py  (Flat-printed front bezel for OLED + Encoder)
+  - models/llm_deck_base.py       (Slide-in bottom plate + Feather cradle + feet)
+  - models/llm_deck_domes.py      (2x Fluted translucent PETG Fresnel domes)
+  - models/llm_deck_knob.py       (Knurled 6mm D-shaft rotary knob)
+  - models/llm_deck_assembly.py   (Full digital assembly + 0.000 mm^3 clash check)
 
 Assembled Coordinate Frame (resting flat on desk at Z = 0):
   - X : Left (-X) to Right (+X), symmetric around X = 0
-  - Y : Front toe (Y = 0) to Rear wall (Y = outer_depth = 62.0)
-  - Z : Desk surface (Z = 0) to Top deck (Z = outer_height = 44.0)
+  - Y : Front toe (Y = 0) to Rear wall (Y = outer_depth = 72.0)
+  - Z : Desk surface (Z = 0) to Top deck (Z = outer_height = 47.0)
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
-class DaytonBeaconConfig:
+class LlmDeckConfig:
     # ------------------------------------------------------------------
     # Overall Concept B Wedge Envelope (mm)
     # ------------------------------------------------------------------
@@ -60,9 +60,25 @@ class DaytonBeaconConfig:
     dome_flutes: int = 16            # Vertical Fresnel light-scattering ribs
     dome_flute_r: float = 0.9        # Flute rib protrusion radius
 
+    # Drop-in + twist dome lock (v3.2): 3 tabs on the plug drop through notches in the deck and
+    # turn clockwise under a ledge, past a small nub, until they hit a stop.
+    dome_seat_drop: float = 2.95     # Plug depth below deck surface with the flare seated
+    dome_tab_angles: tuple[float, ...] = (90.0, 210.0, 330.0)  # Locked tab centers
+    dome_tab_half_deg: float = 12.0
+    dome_tab_r: float = 13.2         # Tab reach; hidden under the 14 mm collar
+    dome_tab_h: float = 1.2
+    dome_pocket_r: float = 13.5      # 0.3 mm radial clearance around the tabs
+    dome_ledge_t: float = 1.6        # Deck left above the locked tabs
+    dome_twist_deg: float = 35.0
+    dome_nub_r: float = 0.8
+    dome_nub_bite: float = 0.15      # Radial interference as the tab passes the nub
+
     strip_len: float = 120.0         # Fits 7 uncut LEDs (~117 mm) + small margin
     strip_w: float = 10.6            # 10.0 mm IP30 strip + 0.6 mm clearance
-    strip_channel_h: float = 3.2     # Depth of internal LED strip guide rails
+    strip_channel_h: float = 3.4     # Depth of internal LED strip guide rails, incl. retaining lips
+    strip_stack_t: float = 1.9       # Assumed: 0.3 mm flex PCB + 1.6 mm WS2812B package
+    strip_space_t: float = 2.2       # Deck underside -> lips (0.3 mm play)
+    strip_lip: float = 0.9           # Inward lip per side; strip bows to snap past the 8.8 mm gap
 
     # ------------------------------------------------------------------
     # Flat-Printed Front Faceplate (docks onto Base Sled wide-open on desk,
@@ -122,7 +138,16 @@ class DaytonBeaconConfig:
     #   port faces directly at the OLED's left STEMMA QT port with plenty of slack!
     # ------------------------------------------------------------------
     base_rail_h: float = 3.2         # Beefy 3.2 mm 45 deg dovetail bevel height (3.8 mm floor)
-    base_detent_y: float = 60.0      # Rear snap-detent position along Y
+    base_detent_y: float = 63.0      # Rear snap-detent position along Y
+    base_flex_root_y: float = 52.0   # Detent spring is rooted here and free at base_flex_tip_y
+    base_flex_tip_y: float = 66.5
+    base_flex_t: float = 2.4         # Detent spring thickness at the bed
+    latch_root_y: float = 32.0       # Feather latch: rooted at the front tray post
+    latch_len: float = 16.0
+    latch_t: float = 1.8
+    latch_h: float = 10.0            # Full height, bed to top
+    latch_tooth: float = 0.85        # 0.58 mm over a centered PCB, 0.31 mm worst case
+    latch_tooth_len: float = 3.5
     base_detent_r: float = 0.55      # Tactile snap-detent protrusion depth
     base_detent_len: float = 5.0     # Snap-detent bump length along Y
     base_top_inset: float = 4.0      # Narrower top width inset from outer wall
@@ -186,4 +211,12 @@ class DaytonBeaconConfig:
         return self.base_groove_outer_x - self.base_rail_h
 
 
-CFG = DaytonBeaconConfig()
+def ring_sector(r_in: float, r_out: float, start_deg: float, end_deg: float, n: int = 16):
+    """Return closed polygon points for a ring sector centered on the origin."""
+    angles = [math.radians(start_deg + (end_deg - start_deg) * i / n) for i in range(n + 1)]
+    outer = [(r_out * math.cos(a), r_out * math.sin(a)) for a in angles]
+    inner = [(r_in * math.cos(a), r_in * math.sin(a)) for a in reversed(angles)]
+    return outer + inner
+
+
+CFG = LlmDeckConfig()

@@ -6,6 +6,8 @@ to pluggable runners:
     - `tools.sim.kinematics`: `run_kinematics`, `run_retention`, `run_actuation`
     - `tools.sim.cables`:     `run_cables`
     - `models.lib.snap_fit`:  `evaluate_snap_fit_ref`
+    - `tools.sim.snap_geometry`: `run_snap_geometry` (declared beams vs. real CAD)
+    - `tools.sim.coverage`:   `run_coverage` (what the spec does not check)
     - `tools.sim.video`:      `render_assembly_video`
 
 Optional runner modules that are not implemented yet are cleanly reported as
@@ -47,6 +49,7 @@ ALL_CHECKS: tuple[str, ...] = (
     "actuation",
     "cables",
     "snap_fits",
+    "coverage",
 )
 
 
@@ -498,6 +501,25 @@ def simulate_assembly(
 
     if "snap_fits" in selected:
         _dispatch_snap_fits(spec, report)
+        if any(ref.root_center is not None for ref in spec.snap_fits):
+            _dispatch_plugin(
+                category="snap_fits",
+                check_name="snap_geometry",
+                module_name="tools.sim.snap_geometry",
+                func_name="run_snap_geometry",
+                spec=spec,
+                report=report,
+            )
+
+    if "coverage" in selected:
+        _dispatch_plugin(
+            category="coverage",
+            check_name="spec_coverage",
+            module_name="tools.sim.coverage",
+            func_name="run_coverage",
+            spec=spec,
+            report=report,
+        )
 
     # 3. Optional video/GIF rendering
     _dispatch_video(spec, report, Path(out_dir), video_formats)

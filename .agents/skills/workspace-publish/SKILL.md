@@ -38,7 +38,9 @@ Keep GitHub lightweight (parametric Python scripts & docs only) while archiving 
 
 ---
 
-## 3. Update `MODELS.md`
+## 3. Update the Project Handoff Doc & `MODELS.md`
+Update `docs/projects/<project>.md` so a new session could continue from it alone: refresh *Start here* and *Open questions*, and add what changed, why, and the result (**printed**, **simulated**, or **assumed**). Template: `docs/projects/README.md`.
+
 Keep `MODELS.md` accurate as the living project index:
 - Move completed & verified prints to `## Completed` (`[x]`) and active designs to `## In Progress` (`[/]`).
 - Include clickable relative links to `models/<name>.py`, companion fit tests, `docs/<project>.md` (if any), and the Google Drive archive folder URL.
