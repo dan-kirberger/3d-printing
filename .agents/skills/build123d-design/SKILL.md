@@ -62,6 +62,16 @@ Whenever designing an adapter, add-on, or multi-plate interlocking system that m
 2. Assert `a.intersect(b).volume == 0.0` (exact `0.000 mm³` overlap) and print `a.distance_to(b)` for every mating pair and device clearance gap.
 3. Export a combined preview STL in scratch and render a 6-view sheet with `tools/inspect_part.py` to visually confirm alignment and ergonomics before handoff.
 
+### Programmatic Assembly Simulation (`ASSEMBLY_SPEC` & Snap-Fits)
+For multi-part mechanical enclosures, snap-fit lids, sliding bases, or assemblies with moving actuators and internal cabling, declare an `ASSEMBLY_SPEC` (or `build_assembly_spec()`) in `models/<project>_assembly.py` using `models/lib/assembly_spec.py`:
+- **Run full simulation + animation:**
+  ```bash
+  uv run python tools/simulate_assembly.py models/<project>_assembly.py --video
+  ```
+  Verifies swept multi-step insertion trajectories (with `FlexZone` snap-detent detection), 6-DOF post-assembly retention (`assert_blocked`, `assert_detent`, `allow_free`), functional actuation sweeps (`linear` click-travel, `rotary` spin, external `plug_sweep`), port keep-out & 3D cable slack routing, and renders a headless MP4/GIF cutaway animation in `renders/`.
+- **Batch CI check across all assemblies:** `uv run python tools/simulate_assembly.py --all --no-video`
+- **Analytical cantilever snap-fit & Z-layer orientation check (`models/lib/snap_fit.py`):** Declare each printed retention clip as a `SnapFitRef` (or call `analyze_cantilever_snap()` directly) to check peak bending strain against PLA/PETG/ABS/ASA limits, tactile insertion/retention forces, and **FDM Z-layer delamination risk** (flags clips whose bending tension pulls across Z layer lines instead of continuous XY perimeters).
+
 ## 6. Handoff
 1. **Stage a print-ready bundle** in `exports/to_print/<batch_name>/` containing pure copies of the exact `.step` files to print right now (prefixed with quantities like `1x_<name>.step`, `2x_<name>.step`) plus a short `PRINT_NOTES.txt` (material, layer height, walls, infill, supports, optional parts). Duplicates are intentional and git-ignored so parallel sessions stay cleanly separated.
 2. **Multi-plate assembly guide (`>= 3` plates):** Generate a color-coded labeled 2D+3D assembly diagram (`renders/<project>_assembly_guide.png`) showing piece labels, orientations, and connector/clip locations at a glance.

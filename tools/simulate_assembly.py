@@ -16,14 +16,18 @@ Usage:
     uv run python tools/simulate_assembly.py models/bt_gantry_assembly.py --json
     uv run python tools/simulate_assembly.py models/bt_gantry_assembly.py --checks kinematics,retention
     uv run python tools/simulate_assembly.py models/bt_gantry_assembly.py --video --out-dir renders
+    uv run python tools/simulate_assembly.py --all --no-video
+    uv run python tools/simulate_assembly.py --all --no-video --markdown-summary "$GITHUB_STEP_SUMMARY"
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import dataclasses
 import importlib
 import importlib.util
+import json
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -44,6 +48,40 @@ ALL_CHECKS: tuple[str, ...] = (
     "cables",
     "snap_fits",
 )
+
+
+def _script_declares_assembly_spec(script_path: Path) -> bool:
+    """Return True if `script_path` defines top-level `ASSEMBLY_SPEC` or `build_assembly_spec()`."""
+    try:
+        tree = ast.parse(script_path.read_text(encoding="utf-8"), filename=str(script_path))
+    except (OSError, SyntaxError):
+        return False
+
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == "build_assembly_spec":
+            return True
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "ASSEMBLY_SPEC":
+                    return True
+        if (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "ASSEMBLY_SPEC"
+        ):
+            return True
+    return False
+
+
+def discover_assembly_specs(models_dir: Path | None = None) -> list[Path]:
+    """Discover all `models/*_assembly.py` scripts declaring `ASSEMBLY_SPEC` or `build_assembly_spec()`."""
+    root = models_dir if models_dir is not None else (REPO_ROOT / "models")
+    if not root.is_dir():
+        return []
+    candidates = sorted(
+        p for p in root.glob("*_assembly.py") if p.is_file() and not p.name.startswith("_")
+    )
+    return [p for p in candidates if _script_declares_assembly_spec(p)]
 
 
 def load_assembly_spec(script_path: Path) -> AssemblySpec:
@@ -490,8 +528,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "assembly_script",
+        nargs="?",
+        default=None,
         type=Path,
         help="Path to a Python assembly script exporting ASSEMBLY_SPEC or build_assembly_spec().",
+    )
+    parser.add_argument(
+        "--all",
+        dest="run_all",
+        action="store_true",
+        help="Discover and simulate all models/*_assembly.py scripts declaring ASSEMBLY_SPEC.",
     )
     parser.add_argument(
         "--json",
@@ -529,12 +575,105 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=Path("renders"),
         help="Output directory for generated videos/renders (default: renders).",
     )
+    parser.add_argument(
+        "--markdown-summary",
+        type=Path,
+        default=None,
+        help="Append a Markdown simulation summary to this file (e.g., $GITHUB_STEP_SUMMARY).",
+    )
     return parser
+
+
+def _append_markdown_summary(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(content)
+
+
+def _run_batch_simulations(
+    scripts: Sequence[Path],
+    *,
+    selected_checks: Sequence[str],
+    video_formats: Sequence[str],
+    out_dir: Path,
+    emit_json: bool,
+    markdown_summary: Path | None,
+) -> int:
+    if not scripts:
+        msg = "No assembly scripts declaring ASSEMBLY_SPEC or build_assembly_spec() found."
+        if emit_json:
+            print(json.dumps({"assemblies": [], "total": 0, "failed": 0, "exit_code": 0}, indent=2))
+        else:
+            print(msg)
+        if markdown_summary is not None:
+            _append_markdown_summary(
+                markdown_summary,
+                f"## Assembly Simulation Batch\n\n_{msg}_\n",
+            )
+        return 0
+
+    reports: list[SimulationReport] = []
+    for script in scripts:
+        try:
+            spec = load_assembly_spec(script)
+            rep = simulate_assembly(
+                spec,
+                checks=selected_checks,
+                video_formats=video_formats,
+                out_dir=out_dir,
+            )
+        except Exception as exc:
+            rep = SimulationReport(
+                assembly_name=script.stem,
+                checks=[
+                    CheckResult(
+                        category="schema",
+                        name="load_assembly_spec",
+                        status=CheckStatus.FAIL,
+                        message=f"Failed to load {script}: {type(exc).__name__}: {exc}",
+                    )
+                ],
+            )
+        reports.append(rep)
+
+    failed = sum(1 for r in reports if r.exit_code != 0)
+    exit_code = 1 if failed > 0 else 0
+
+    if markdown_summary is not None:
+        md_blocks = [r.format_markdown() for r in reports]
+        _append_markdown_summary(markdown_summary, "\n".join(md_blocks))
+
+    if emit_json:
+        payload = {
+            "total": len(reports),
+            "passed": sum(1 for r in reports if r.overall_status == CheckStatus.PASS),
+            "warned": sum(1 for r in reports if r.overall_status == CheckStatus.WARN),
+            "failed": failed,
+            "exit_code": exit_code,
+            "assemblies": [r.to_dict() for r in reports],
+        }
+        print(json.dumps(payload, indent=2))
+    else:
+        for idx, rep in enumerate(reports):
+            if idx > 0:
+                print()
+            print(rep.format_terminal())
+        print(
+            f"\nBatch Summary: {len(reports)} assembly(ies) simulated | "
+            f"{len(reports) - failed} OK | {failed} FAIL"
+        )
+
+    return exit_code
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_arg_parser()
     args = parser.parse_args(argv)
+
+    if args.run_all and args.assembly_script is not None:
+        parser.error("Cannot specify both assembly_script and --all.")
+    if not args.run_all and args.assembly_script is None:
+        parser.error("Provide an assembly_script path or pass --all.")
 
     try:
         selected_checks = parse_checks_arg(args.checks)
@@ -548,6 +687,17 @@ def main(argv: list[str] | None = None) -> int:
         if args.gif:
             video_formats.append("gif")
 
+    if args.run_all:
+        scripts = discover_assembly_specs()
+        return _run_batch_simulations(
+            scripts,
+            selected_checks=selected_checks,
+            video_formats=video_formats,
+            out_dir=args.out_dir,
+            emit_json=args.emit_json,
+            markdown_summary=args.markdown_summary,
+        )
+
     try:
         spec = load_assembly_spec(args.assembly_script)
     except Exception as exc:
@@ -560,6 +710,9 @@ def main(argv: list[str] | None = None) -> int:
         video_formats=video_formats,
         out_dir=args.out_dir,
     )
+
+    if args.markdown_summary is not None:
+        _append_markdown_summary(args.markdown_summary, report.format_markdown())
 
     if args.emit_json:
         print(report.to_json())

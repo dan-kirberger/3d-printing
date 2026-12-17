@@ -41,6 +41,8 @@ FULL_REBUILD_TRIGGERS = (
     "models/lib/",
     "tools/inspect_part.py",
     "tools/validate_models.py",
+    "tools/simulate_assembly.py",
+    "tools/sim/",
     "pyproject.toml",
     "uv.lock",
     ".github/workflows/ci.yml",
