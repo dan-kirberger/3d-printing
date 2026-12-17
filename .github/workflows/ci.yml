@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      validate_all_models:
+        description: "Validate all CAD models in models/"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  lint-and-unit-tests:
+    name: Lint & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install OpenCASCADE system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1 \
+            libglu1-mesa \
+            libxrender1 \
+            libxext6 \
+            libglib2.0-0 \
+            libfontconfig1
+
+      - name: Set up uv & Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Lint with ruff
+        run: uv run ruff check .
+
+      - name: Run unit tests
+        run: uv run pytest -m "not slow and not network" -v
+
+  cad-validation:
+    name: CAD Build & Printability Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install OpenCASCADE system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1 \
+            libglu1-mesa \
+            libxrender1 \
+            libxext6 \
+            libglib2.0-0 \
+            libfontconfig1
+
+      - name: Set up uv & Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Run CAD integration tests
+        run: uv run pytest -m "slow" -v
+
+      - name: Validate changed CAD models (Pull Request)
+        if: github.event_name == 'pull_request'
+        run: |
+          uv run python tools/validate_models.py \
+            --changed-from "origin/${{ github.base_ref }}" \
+            --markdown-summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Validate all CAD models (main / manual dispatch)
+        if: github.event_name != 'pull_request' && inputs.validate_all_models != 'false'
+        run: |
+          uv run python tools/validate_models.py \
+            --markdown-summary "$GITHUB_STEP_SUMMARY"

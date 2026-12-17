@@ -22,13 +22,13 @@ _MPL_CACHE = Path(__file__).resolve().parent.parent / ".cache" / "matplotlib"
 _MPL_CACHE.mkdir(parents=True, exist_ok=True)
 os.environ.setdefault("MPLCONFIGDIR", str(_MPL_CACHE))
 
-import matplotlib
+import matplotlib  # noqa: E402
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from matplotlib.collections import LineCollection, PolyCollection
-import numpy as np
-import trimesh
+import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.collections import PolyCollection  # noqa: E402
+import numpy as np  # noqa: E402
+import trimesh  # noqa: E402
 
 # Bambu Lab X2D hardware limits (mm)
 X2D_SINGLE_NOZZLE_MM = (256.0, 256.0, 260.0)
@@ -89,6 +89,68 @@ def _export_build123d_shape(
     return outputs
 
 
+def shape_to_trimesh(
+    shape: Any,
+    tolerance: float = 0.05,
+    angular_tolerance: float = 0.1,
+) -> trimesh.Trimesh:
+    """Convert a build123d Shape/Part/Compound into a trimesh without writing persistent exports.
+
+    For multi-body Compounds (e.g. X2D dual-nozzle parts with separate color bodies),
+    each child is meshed independently so touching seams do not get falsely welded
+    into non-manifold edges, and per-face RGB colors are preserved in
+    `mesh.metadata['face_base_rgb']`.
+    """
+    import tempfile
+    from build123d import Compound, export_stl
+
+    children = (
+        list(shape.children)
+        if isinstance(shape, Compound) and len(shape.children) > 1
+        else None
+    )
+    with tempfile.TemporaryDirectory() as td:
+        if children:
+            sub_meshes: list[trimesh.Trimesh] = []
+            face_rgb_chunks: list[np.ndarray] = []
+            all_watertight = True
+            all_winding = True
+            for idx, child in enumerate(children):
+                tmp_stl = Path(td) / f"child_{idx}.stl"
+                export_stl(child, str(tmp_stl), tolerance=tolerance, angular_tolerance=angular_tolerance)
+                cm = trimesh.load(tmp_stl, force="mesh")
+                if isinstance(cm, trimesh.Scene):
+                    cm = trimesh.util.concatenate(
+                        [g for g in cm.geometry.values() if isinstance(g, trimesh.Trimesh)]
+                    )
+                all_watertight = all_watertight and bool(cm.is_watertight)
+                all_winding = all_winding and bool(cm.is_winding_consistent)
+                sub_meshes.append(cm)
+
+                c_rgb = np.array([0.24, 0.72, 0.56], dtype=float)
+                if getattr(child, "color", None) is not None:
+                    col = tuple(child.color)
+                    c_rgb = np.array([float(col[0]), float(col[1]), float(col[2])], dtype=float)
+                face_rgb_chunks.append(np.tile(c_rgb, (len(cm.faces), 1)))
+
+            mesh = trimesh.util.concatenate(sub_meshes)
+            mesh.metadata["multi_body_watertight"] = all_watertight
+            mesh.metadata["multi_body_winding"] = all_winding
+            mesh.metadata["multi_body_count"] = len(children)
+            mesh.metadata["face_base_rgb"] = np.vstack(face_rgb_chunks)
+            return mesh
+
+        tmp_stl = Path(td) / "part.stl"
+        export_stl(shape, str(tmp_stl), tolerance=tolerance, angular_tolerance=angular_tolerance)
+        loaded = trimesh.load(tmp_stl, force="mesh")
+        if isinstance(loaded, trimesh.Scene):
+            meshes = [g for g in loaded.geometry.values() if isinstance(g, trimesh.Trimesh)]
+            if not meshes:
+                raise RuntimeError("No mesh geometry found after STL tessellation")
+            return trimesh.util.concatenate(meshes)
+        return loaded
+
+
 def _load_mesh_from_file(path: Path, exports_dir: Path) -> tuple[trimesh.Trimesh, dict[str, Path]]:
     """Load a trimesh from .py, .step/.stp, .stl, or .3mf.
 
@@ -101,47 +163,13 @@ def _load_mesh_from_file(path: Path, exports_dir: Path) -> tuple[trimesh.Trimesh
     outputs: dict[str, Path] = {}
 
     if suffix == ".py":
-        import tempfile
-        from build123d import Compound, export_stl
+        from build123d import Compound
 
         shape = _load_python_model(path)
         outputs = _export_build123d_shape(shape, path.stem, exports_dir)
 
-        children = (
-            list(shape.children)
-            if isinstance(shape, Compound) and len(shape.children) > 1
-            else None
-        )
-        if children:
-            sub_meshes: list[trimesh.Trimesh] = []
-            face_rgb_chunks: list[np.ndarray] = []
-            all_watertight = True
-            all_winding = True
-            with tempfile.TemporaryDirectory() as td:
-                for idx, child in enumerate(children):
-                    tmp_stl = Path(td) / f"child_{idx}.stl"
-                    export_stl(child, str(tmp_stl), tolerance=0.05, angular_tolerance=0.1)
-                    cm = trimesh.load(tmp_stl, force="mesh")
-                    if isinstance(cm, trimesh.Scene):
-                        cm = trimesh.util.concatenate(
-                            [g for g in cm.geometry.values() if isinstance(g, trimesh.Trimesh)]
-                        )
-                    all_watertight = all_watertight and bool(cm.is_watertight)
-                    all_winding = all_winding and bool(cm.is_winding_consistent)
-                    sub_meshes.append(cm)
-
-                    c_rgb = np.array([0.24, 0.72, 0.56], dtype=float)
-                    if getattr(child, "color", None) is not None:
-                        col = tuple(child.color)
-                        c_rgb = np.array([float(col[0]), float(col[1]), float(col[2])], dtype=float)
-                    face_rgb_chunks.append(np.tile(c_rgb, (len(cm.faces), 1)))
-
-            mesh = trimesh.util.concatenate(sub_meshes)
-            mesh.metadata["multi_body_watertight"] = all_watertight
-            mesh.metadata["multi_body_winding"] = all_winding
-            mesh.metadata["multi_body_count"] = len(children)
-            mesh.metadata["face_base_rgb"] = np.vstack(face_rgb_chunks)
-            return mesh, outputs
+        if isinstance(shape, Compound) and len(shape.children) > 1:
+            return shape_to_trimesh(shape), outputs
 
         loaded = trimesh.load(outputs["stl"], force="mesh")
     elif suffix in {".step", ".stp"}:
@@ -179,10 +207,11 @@ def analyze_mesh(mesh: trimesh.Trimesh) -> dict[str, Any]:
     # Check both orientations in XY (0 deg and 90 deg rotation on bed)
     def fits_volume(limit: tuple[float, float, float]) -> bool:
         lx, ly, lz = limit
-        if extents[2] > lz:
+        if float(extents[2]) > lz:
             return False
-        return (extents[0] <= lx and extents[1] <= ly) or (
-            extents[1] <= lx and extents[0] <= ly
+        return bool(
+            (float(extents[0]) <= lx and float(extents[1]) <= ly)
+            or (float(extents[1]) <= lx and float(extents[0]) <= ly)
         )
 
     fits_single = fits_volume(X2D_SINGLE_NOZZLE_MM)
@@ -425,7 +454,7 @@ def render_contact_sheet(mesh: trimesh.Trimesh, metrics: dict[str, Any], out_pat
     fig, axes = plt.subplots(2, 3, figsize=(13.5, 9.2), dpi=150)
     fig.patch.set_facecolor("#ffffff")
 
-    for ax, (title, eye, up_hint, labels) in zip(axes.flat, views):
+    for ax, (title, eye, up_hint, labels) in zip(axes.flat, views, strict=True):
         _render_view(
             ax, verts, faces, face_normals, sharp_edge_pts, eye, up_hint, title, labels, face_base_rgb
         )

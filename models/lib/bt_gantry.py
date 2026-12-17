@@ -13,12 +13,9 @@ import math
 from dataclasses import dataclass
 
 from build123d import (
-    Align,
     BuildPart,
     BuildSketch,
     Color,
-    Locations,
-    Mode,
     Part,
     Plane,
     Polygon,

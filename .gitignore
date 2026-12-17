@@ -1,12 +1,15 @@
 .venv/
 .cache/
+.pytest_cache/
+.ruff_cache/
 __pycache__/
 *.pyc
 .DS_Store
 result.json
 
-# Keep bulky binary CAD exports and renders out of GitHub (sync via Google Drive / local storage)
+# Keep bulky binary CAD exports, renders, and third-party vendor STEP files out of GitHub
 exports/*
 !exports/.gitkeep
 renders/*
 !renders/.gitkeep
+import/
