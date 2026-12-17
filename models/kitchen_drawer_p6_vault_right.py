@@ -1,8 +1,9 @@
-"""Kitchen Drawer Organizer — Plate P6: Rear-Right Half of Open-Center 6" Deep Vault.
+"""Kitchen Drawer Organizer — Plate P6 (v2): Rear-Right Half of Open-Center Deep Vault.
 
-Outer footprint : 176.5 x 149.0 x 62.0 mm (fits both X2D single & dual nozzle volumes)
+Outer footprint : 176.5 x 135.0 x 62.0 mm (v2: depth shortened 14 mm from 149 mm; fits both X2D
+                  single & dual nozzle volumes)
 Exact mirror of Plate P5: open left face at X = 0.0 mm joins P5 via two vertical drop-in
-bowtie splice keys in the front & rear walls to form a rigid 353.0 x 149.0 mm rear whisk vault.
+bowtie splice keys in the front & rear walls to form a rigid 353.0 x 135.0 mm rear whisk vault.
 """
 
 from __future__ import annotations

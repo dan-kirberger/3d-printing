@@ -55,7 +55,10 @@ Building and formatting a spreadsheet via repeated `gsheets mutate` calls trigge
 
 ## Phase 4 — Fit-Test First → Full Parametric Suite → Labeled Assembly Handoff
 1. **Shared Parametric Config (`models/lib/<project>.py`):** Put every measured dimension, clearance, wall thickness, and seam coordinate in one frozen dataclass so revisions propagate cleanly across all plates.
-2. **Design Forgiving Cradles:** Leave reasonable tolerance so replacement tools/models still fit — avoid hyper-form-fitting unless the user asks for an exact press-fit (e.g., charging puck).
+2. **Apply "Tape-Measure Margin" to Outer Envelopes vs. Tight Tolerances to Mechanical Mounts:**
+   - Treat casual tape-measure drawer/shelf/cabinet numbers as **±`1/8"` (`±3 mm`) approximations** — leave **`6 – 10 mm` (`1/4" – 3/8"`) total outer width/depth buffer** (`3 – 5 mm` per side) so slight wood taper, drawer slides, or rounding never jam a multi-plate organizer.
+   - Reserve tight `0.15 – 0.25 mm` tolerances strictly for precision interfaces (Wall Control hooks, dovetail/bowtie keys, rim clips, charger pucks).
+3. **Design Forgiving Cradles:** Leave reasonable tolerance so replacement tools/models still fit — avoid hyper-form-fitting unless the user asks for an exact press-fit (e.g., charging puck).
 3. **Proactive Skeleton Fit-Test Strip:** Before printing any `> 100 g` plate with a brand-new tool cradle or comb, build a fast `~15–35 g` open-sided test strip (`models/<project>_<part>_test.py`, sliced at `0.28 mm` draft) preserving exact floor thickness, end length walls, and just the functional cradle.
 4. **Build, Verify & Check Assembly Overlaps:**
    - Run `tools/inspect_part.py` on every printable plate and visually inspect all `renders/*_views.png` sheets.

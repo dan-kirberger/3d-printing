@@ -47,14 +47,14 @@ from build123d import (
 class DrawerSpec:
     """Single source of truth for all Option C v2 kitchen drawer organizer dimensions (mm)."""
 
-    # Master organizer footprint inside 355.6 x 533.4 x 101.6 mm drawer
+    # Master organizer footprint inside ~355.6 x 533.4 x 101.6 mm drawer
     total_w: float = 353.0
-    total_d: float = 530.0
+    total_d: float = 516.0            # v2: 14 mm tape-measure depth buffer (238 + 143 + 135)
     left_w: float = 242.0
     right_w: float = 111.0
     front_d: float = 238.0
     mid_d: float = 143.0
-    rear_d: float = 149.0
+    rear_d: float = 135.0             # v2: shortened 14 mm (was 149.0 mm) to clear rear drawer wall cleanly
 
     # Heights
     tray_h: float = 52.0

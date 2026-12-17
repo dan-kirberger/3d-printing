@@ -35,11 +35,13 @@ from build123d import (
     BuildLine,
     BuildPart,
     BuildSketch,
+    Compound,
     Locations,
     Mode,
     Plane,
     Polyline,
     Rectangle,
+    Spline,
     extrude,
     make_face,
 )
@@ -180,6 +182,109 @@ class WallControlMountSpec:
             extrude(amount=(self.plate_depth - self.slot_pocket_floor_z) + 1.0, mode=Mode.SUBTRACT)
 
         return bp.part
+
+    def build_hook_single(self, mirror_x: bool = False):
+        """Build one exact reference Wall Control hook oriented flat on Z = 0 (3.90 mm tall).
+
+        Matches `WallControlHooks.stl` from `exports/Wall_Control_-_All(2).3mf`:
+        - 2.00 mm flat hook blade (Z = 0.00..2.00) with exact slot-lock geometry
+        - 1.90 mm stepped front retaining flange (Z = 2.00..3.90, 1.10 x 24.70 mm)
+          that seats flush inside the Base Plate's 4.00 x 1.25 mm counterbore pocket.
+        """
+        sx = -1.0 if mirror_x else 1.0
+
+        def pt(x: float, y: float) -> tuple[float, float]:
+            return (sx * x, y)
+
+        seg_top_cut = [
+            pt(12.845, 7.255),
+            pt(12.086, 7.287),
+            pt(11.352, 7.364),
+            pt(10.644, 7.486),
+            pt(10.095, 7.617),
+        ]
+        seg_hook_inner = [
+            pt(10.095, 7.617),
+            pt(11.022, 11.102),
+            pt(11.275, 12.319),
+            pt(11.446, 13.546),
+            pt(11.536, 14.784),
+            pt(11.552, 15.532),
+        ]
+        seg_top_arc = [
+            pt(7.414, 17.450),
+            pt(6.645, 17.441),
+            pt(5.922, 17.365),
+            pt(4.986, 17.100),
+            pt(4.019, 16.467),
+            pt(3.372, 15.515),
+            pt(3.045, 14.242),
+            pt(3.000, 13.485),
+        ]
+        seg_mid_arc = [
+            pt(3.000, 3.250),
+            pt(3.045, 2.029),
+            pt(3.220, 0.556),
+            pt(3.527, -0.898),
+            pt(3.737, -1.639),
+        ]
+        seg_bot_arc = [
+            pt(7.340, -13.297),
+            pt(7.835, -14.389),
+            pt(8.512, -15.334),
+            pt(9.369, -16.131),
+            pt(11.471, -17.379),
+            pt(11.600, -17.450),
+        ]
+
+        with BuildPart() as bp:
+            # 2.00 mm main hook blade (Z = 0.00 .. 2.00)
+            with BuildSketch(Plane.XY):
+                with BuildLine():
+                    Polyline(pt(15.800, 7.254), pt(12.845, 7.255))
+                    Spline(*seg_top_cut)
+                    Spline(*seg_hook_inner)
+                    Polyline(
+                        pt(11.552, 15.532),
+                        pt(11.552, 17.450),
+                        pt(7.414, 17.450),
+                    )
+                    Spline(*seg_top_arc)
+                    Polyline(pt(3.000, 13.485), pt(3.000, 3.250))
+                    Spline(*seg_mid_arc)
+                    Polyline(pt(3.737, -1.639), pt(7.340, -13.297))
+                    Spline(*seg_bot_arc)
+                    Polyline(
+                        pt(11.600, -17.450),
+                        pt(11.600, -14.450),
+                        pt(13.000, -14.450),
+                        pt(13.000, -17.450),
+                        pt(15.800, -17.450),
+                        pt(15.800, 7.254),
+                    )
+                make_face()
+            extrude(amount=self.hook_blade_t)
+
+            # 1.90 mm stepped front retaining flange (Z = 2.00 .. 3.90)
+            flange_cx = sx * 15.250
+            flange_cy = (-17.450 + 7.254) / 2.0
+            flange_len = 7.254 - (-17.450)
+            with BuildSketch(Plane.XY.offset(self.hook_blade_t)):
+                with Locations((flange_cx, flange_cy)):
+                    Rectangle(self.hook_flange_w, flange_len)
+            extrude(amount=self.hook_total_t - self.hook_blade_t)
+
+        return bp.part
+
+    def build_hooks_pair(self):
+        """Build a matched Left + Right pair of Wall Control hooks flat on Z = 0.
+
+        Exact print-bed layout matching `WallControlHooks.stl` (31.60 x 34.90 x 3.90 mm).
+        One pair secures one Base Plate (print 2 pairs = 4 hooks for a dual-mount bin).
+        """
+        right_hook = self.build_hook_single(mirror_x=False)
+        left_hook = self.build_hook_single(mirror_x=True)
+        return Compound(children=[left_hook, right_hook])
 
     def cut_female_mounts(
         self,

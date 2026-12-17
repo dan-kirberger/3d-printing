@@ -29,6 +29,12 @@ Everything in Wave 1 works whether the table runs **open 3D terrain (inches)** o
   - **Travel Mode:** Detach the tower and lay it flat on its back inside the `89.6 × 160.0 mm` hex cavity (`1.80 mm/side` & `2.00 mm/end` clearance, `0.000 mm³` interference, `~105 × 177 × 108 mm` packed).
   - Shared dimensions library: [models/lib/bt_gantry.py](../models/lib/bt_gantry.py) · Print-ready bundle: `exports/to_print/bt_gantry_dice_tower/`.
 
+- [x] **Magnet-Free Dovetail Sleeve Dice & Marker Case** — [models/bt_dice_case_base.py](../models/bt_dice_case_base.py) & [models/bt_dice_case_lid.py](../models/bt_dice_case_lid.py) (`71.6 × 92.0 × 18.25 mm` closed, `~36–44 g` total PLA/PETG, Bambu Studio CLI verified manifold `1`-body each, `0.000 mm³` interference via [models/bt_dice_case_assembly.py](../models/bt_dice_case_assembly.py))
+  - Parametric magnet-free redesign of `import/battletech case/` (`TrayBase.stl.stl` + `BTChevronLid.stl`), preserving exact 1:1 interior pockets (4× `16.5 × 40.5 × 13 mm` dice bays + 3× `60°` equilateral triangle slots) and `0.6 mm` recessed BattleTech Chevron + Hazard Stripes while removing all 8 magnets and fixing the imported lid's non-manifold mesh.
+  - **Double-45° Wrap-Around Dovetail Sleeve:** Seals the tray's open side finger-cutouts when closed; prints flat & support-free on the X2D (`0.25 mm` slip clearance).
+  - **Integrated Press-to-Release Thumb Latch:** Doubly-clamped `44 × 4.0 × 1.2 mm` horizontal flex bridge (`~1.1%` peak strain, `~6 N` press, `2.6 mm` over-travel stop) with `1.35 mm` vertical positive lock face + `45°` auto-click closing ramp.
+  - Shared library: [models/lib/bt_dice_case.py](../models/lib/bt_dice_case.py) · Print-ready bundle: `exports/to_print/bt_dice_case/`.
+
 ### 2. Alpha Strike Hex Token Set (Dual-Color Flush Coins)
 Sized at **`22 mm` flat-to-flat** (compact beside standard `31.75 mm` / `1.25"` mech hex bases), `3.6 mm` thick with chamfered finger-lift edges, double-sided flush 2-color inlays:
 

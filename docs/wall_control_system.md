@@ -52,7 +52,7 @@ Reverse-engineered from the MakerWorld Wall Control starter pack (`exports/Wall_
   - **Walls:** `4 wall loops` (makes hooks and dovetail cheeks solid)
   - **Infill:** `20–25% gyroid` or `cubic` (avoid `grid` crossing rubs in PETG)
   - **Supports:** Disabled (`0%` supports needed)
-- **PETG Fit Check (TODO once PETG arrives):** Print 1× Base Plate + 2× Hooks + 1× test attachment in PETG to verify whether `0.25 mm` per-side dovetail clearance slides smoothly or needs a small tweak via `WALL_CONTROL_STD.cut_female_mounts(..., clearance=...)`.
+- **PETG Fit Check (Verified on X2D):** Tested `wall_control_base_plate.py` + `wall_control_hooks.py` + `wall_control_petg_fit_test.py` in PETG — **`0.25 mm` per-side clearance (+`0.20 mm` depth)** slides smoothly and snugly (`0.35 mm` felt too loose). Default `WALL_CONTROL_STD` clearances work out-of-the-box in PETG!
 
 ## 5. Quick CAD Usage Example
 

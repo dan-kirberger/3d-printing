@@ -1,0 +1,92 @@
+# Dayton Desk Alarm Beacon (Concept B)
+
+USB-C desktop status companion for the **Dayton** Electron LLM harness wrapper — featuring **two frosted 3D-printed industrial alarm domes** (`Needs You` + `Done`), a **retro `1.3"` `128×64` monochrome OLED 8-bit session counter & scrolling stock-ticker graph**, and a **push-to-clear / twist-to-dim rotary knob**, powered 100% over a single USB-C cable with zero soldering.
+
+- **Firmware folder:** [`firmware/dayton_beacon/`](../firmware/dayton_beacon/)
+- **Target Board:** `Adafruit RP2040 Prop-Maker Feather` (`PID 5768`, CircuitPython board ID `adafruit_feather_rp2040_prop_maker`)
+- **Companion CAD models (planned):** `models/dayton_beacon_*.py` (Matte Black PLA/PETG wedge + `PETG Translucent Clear` fluted Fresnel domes + 3D-printed knurled encoder knob)
+- **Status:** `[/]` Electronics bench bring-up (OLED + rotary encoder + Prop-Maker Feather); waiting on WS2812B LED strip & translucent PETG filament for domes and enclosure.
+
+---
+
+## 1. Hardware Stack & Zero-Solder BOM
+
+> **Power Note:** Powered **100% from a single USB-C cable** (`~90–140 mA` typical draw vs. `500 mA` USB 2.0 / `900+ mA` USB-C). **Do NOT plug a LiPo battery into this project** — `PID 1578` (`3.7V 500 mAh` LiPo) belongs to [`belt_turn_signals`](belt_turn_signals.md).
+
+| Qty | Vendor / Part ID | Part | Role |
+| :---: | --- | --- | --- |
+| 1 | Adafruit **`PID 5768`** *(DigiKey)* | RP2040 Prop-Maker Feather | MCU brain, USB-C WebSerial data + power, onboard `5V/NEO/GND` screw terminal w/ level shifter |
+| 1 | Adafruit **`PID 938`** *(DigiKey)* | Monochrome `1.3"` `128×64` OLED (STEMMA QT, SSD1306) | Chunky 8-bit in-flight counter + scrolling stock-ticker line graph *(optional amber Kapton/gel tint behind bezel)* |
+| 1 | Adafruit **`PID 5880`** *(DigiKey)* | I2C QT Rotary Encoder — **Pre-Soldered** | Push = Clear Flags, Twist = Brightness Dimmer (`5%–100%`), built-in RGB NeoPixel |
+| 2 | Adafruit **`PID 4399`** *(DigiKey)* | `50 mm` STEMMA QT / Qwiic JST-SH 4-pin Cable | Daisy-chains `Feather → OLED → Rotary Encoder` |
+| 1 | Amazon **`B088BRY2SH`** | BTF-LIGHTING WS2812B ECO `5V` `60 LEDs/m` `1m` `IP30` (Black PCB) | Cut **7-LED continuous strip (`~117 mm`)**: LEDs `0–1` = Left Dome (`Needs You`), `2–4` = dark behind bezel, `5–6` = Right Dome (`Done`) |
+
+---
+
+## 2. Wiring & System Architecture (100% Solder-Free)
+
+```mermaid
+flowchart LR
+    HOST["Work Laptop / Dayton Electron App<br/>(WebSerial JSON over USB-C)"] <-->|"Single USB-C Cable<br/>(Power ~120 mA + usb_cdc.data)"| MCU["Adafruit RP2040<br/>Prop-Maker Feather<br/>(PID 5768)"]
+
+    MCU <-->|"STEMMA QT #1 (50 mm)"| OLED["1.3&quot; 128x64 OLED<br/>(PID 938 · SSD1306)<br/>I2C 0x3D / 0x3C"]
+    OLED <-->|"STEMMA QT #2 (50 mm)"| ENC["I2C QT Rotary Encoder<br/>(PID 5880 · Seesaw)<br/>I2C 0x36"]
+
+    MCU -->|"Screw Terminal<br/>5V / NEO / GND<br/>(Pre-wired strip leads)"| STRIP["7-LED Uncut WS2812B Strip<br/>0-1: Left Dome (Needs You)<br/>2-4: Dark Spacer<br/>5-6: Right Dome (Done)"]
+```
+
+### I2C Bus Address Map (Zero Conflicts)
+
+| Device | Default I2C Address | Notes |
+| --- | :---: | --- |
+| Onboard `LIS3DH` Accelerometer (Prop-Maker Feather) | `0x18` | Built into `PID 5768` (optional future tap-to-clear) |
+| `Adafruit I2C QT Rotary Encoder` (`PID 5880`) | `0x36` | Seesaw encoder + button (`pin 24`) + RGB LED (`pin 6`) |
+| `Adafruit 1.3" 128×64 OLED` (`PID 938`) | `0x3D` *(or `0x3C`)* | Firmware auto-detects `0x3D` or `0x3C` via `i2c.scan()` |
+
+---
+
+## 3. Work-Laptop Security (No USB Flash Drives)
+
+Corporate DLP policies block **USB Mass Storage Class (`0x08`)**. Once bench testing at home is complete, set `WORK_STEALTH_MODE = True` in [`firmware/dayton_beacon/boot.py`](../firmware/dayton_beacon/boot.py) and power-cycle the board:
+
+- Disables `CIRCUITPY` USB mass storage (`storage.disable_usb_drive()`), USB MIDI, and USB HID keyboard.
+- Exposes **only** the dedicated `usb_cdc.data` serial port (`console=False, data=True`).
+- **Three-Layer Recovery Guarantee (Unbrickable):**
+  1. **Hold the rotary knob pressed while plugging USB-C in** at home → `boot.py` skips stealth mode and mounts `CIRCUITPY` + debug REPL console.
+  2. **CircuitPython Safe Mode** → double-tap `RESET` during the yellow boot flash to skip `boot.py` and mount `CIRCUITPY`.
+  3. **RP2040 Silicon ROM Bootloader** → hold `BOOT` + tap `RESET` to mount `RPI-RP2` (always reachable regardless of `boot.py`).
+
+*(Planned enclosure will include labeled rear paperclip pinholes for both `BOOT` and `RESET`.)*
+
+---
+
+## 4. Bidirectional USB JSON Protocol (NDJSON)
+
+Newline-delimited JSON over `usb_cdc.data` (115200 nominal baud; USB CDC runs at native USB speed):
+
+### Host (Dayton) → Beacon
+```json
+{"inflight": 4, "needs_you": 1, "done": 1}
+```
+- `inflight` *(int `>= 0`)* — Current active sessions (displayed as big 8-bit numeral + appended to the scrolling stock ticker).
+- `needs_you` *(int/bool)* — Lights Left Alarm Dome (`Needs You`, animated amber/red pulse). Optional split fields `approval` and `input` are also accepted (`needs_you = needs_you or approval or input`).
+- `done` *(int/bool)* — Lights Right Alarm Dome (`Done & Unread`, steady emerald green).
+- `sample` *(optional bool)* — Force an immediate ticker graph step on state change (otherwise the ticker samples automatically on a rolling interval, default `30 s` in live mode / `1.8 s` in demo mode).
+- `ping` *(optional bool)* — Keepalive heartbeat without changing counts.
+- **Stale / Sleep Protection:** If Dayton stops sending updates/heartbeats for `90 s`, the beacon automatically dims down to standby instead of leaving a stale alert glowing overnight.
+
+### Beacon → Host (Dayton)
+```json
+{"event": "clear", "brightness": 0.45}
+```
+- Sent immediately when the user presses the rotary knob (`clear` clears local alarm domes immediately *and* notifies Dayton so the app can mark flags/unread state cleared).
+- `{"event": "ready", "fw": "0.1.0", "mode": "demo"}` sent once on boot/connect.
+
+---
+
+## 5. Build Roadmap
+
+1. **Bench Bring-Up (Now):** Plug `PID 5768 → PID 938 → PID 5880` with `2× PID 4399` cables, flash `firmware/dayton_beacon/`, verify OLED ticker + knob push/twist + `mock_dayton.py` USB JSON.
+2. **LED Strip & Dome Test:** Screw in 7-LED segment of `B088BRY2SH` WS2812B strip; test-print translucent PETG fluted Fresnel dome prototypes on the X2D.
+3. **Parametric Enclosure (`build123d`):** Design Concept B angled matte-black wedge (~`135 × 55 × 45 mm`) with snap-in fluted domes, custom knurled D-shaft encoder knob, rear `BOOT`/`RESET` pinholes, rear USB-C relief, and corner rubber-foot recesses.
+4. **Dayton Electron Hookup:** Drop `firmware/dayton_beacon/electron_bridge.ts` into Dayton, enable `WORK_STEALTH_MODE = True` at home, and take it to the office!

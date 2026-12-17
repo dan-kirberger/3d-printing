@@ -43,10 +43,13 @@ This workspace is a cross-platform (macOS + Windows) parametric CAD and prototyp
 ## Design-for-FDM Guidelines (Default 0.4 mm Nozzle)
 1. **Units & Coordinates**: Always model in **millimeters (mm)** with Z-up and the print bed at `Z = 0`.
 2. **Clearances & Tolerances** (parameterize at top of each script):
-   - Press / tight fit: `0.10 – 0.15 mm` per side
-   - Snug / slip fit: `0.20 mm` per side
-   - Free sliding / moving clearance: `0.25 – 0.35 mm` per side
-   - Threaded / M3–M5 clearance holes: nominal diameter + `0.3 – 0.4 mm` (e.g., `3.4 mm` for M3)
+   - **Precision mechanical interfaces** (dovetails, clips, pegboard/Wall Control mounts, electronics/charger pockets):
+     - Press / tight fit: `0.10 – 0.15 mm` per side
+     - Snug / slip fit: `0.20 mm` per side
+     - Free sliding / moving clearance: `0.25 – 0.35 mm` per side
+     - Threaded / M3–M5 clearance holes: nominal diameter + `0.3 – 0.4 mm` (e.g., `3.4 mm` for M3)
+   - **Tape-measure furniture / storage envelopes** (wooden drawers, cabinets, shelves — usually measured casually with a tape measure, ±`1/8"`):
+     - Default to **`6 – 10 mm` (`1/4" – 3/8"`) total outer clearance** (`3 – 5 mm` per side) rather than `2 – 3 mm`. A tiny visible gap along a drawer wall is harmless, whereas `1 mm` too wide ruins a multi-hour print. Reserve tight sub-millimeter tolerances for mechanical mounts (Wall Control, dovetails, snap clips) and calibrated pockets.
 3. **Walls & Features**:
    - Minimum structural wall thickness: `1.6 mm` (4 perimeters at 0.4 mm line width); `2.4 mm+` for load-bearing clips/brackets.
    - Prefer **45° chamfers** on bottom edges touching `Z = 0` instead of fillets (avoids steep bottom overhangs and compensates for elephant's foot).
@@ -97,7 +100,7 @@ Recorded real-world fit results from this Bambu Lab X2D (`0.4 mm` hardened-steel
 | **PLA** | `DOVETAIL_STD` bowtie keys & slide-in cradles | `0.20 mm` / flank (+`0.40 mm` tip) | Snug, clean slide-in fit; pull-test verified on remote stand, controller stand & right-angle adapter |
 | **PLA** | Thin-wall Flush Top-Rim Bridge Clips (`2.4 mm` walls) | `0.20 mm` / side (`5.2 mm` channel for `4.8 mm` paired walls) | Snug, secure snap-on fit (verified on kitchen drawer P3↔P4) |
 | **PLA** | Corner rubber-foot recesses (`10.5 mm × 1.2 mm`) | `+0.25 mm` radial on `10 mm` (`3/8"`) pads | Bridges cleanly support-free; pads seat flush & resist side shear |
-| **PETG** | Wall Control dovetail mounts & garage parts | *TBD (pending PETG test print)* | — |
+| **PETG** | `WALL_CONTROL_STD` dovetail mounts & hooks | `0.25 mm` / flank (+`0.20 mm` depth) | Smooth, clean slide-in fit (`0.35 mm` felt too loose); verified on X2D via `wall_control_petg_fit_test.py` |
 
 ## Ideas & Next Tweaks to Explore
 - **X2D Template `.3mf`**: Save an empty `.3mf` project from Bambu Studio with your preferred X2D machine, AMS filament slots, and process settings into `profiles/x2d_template.3mf` so headless CLI slicing (`--slice 0 --export-3mf`) inherits your exact presets cleanly.
