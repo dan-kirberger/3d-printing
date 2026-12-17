@@ -239,10 +239,10 @@ def build_assembly_spec(cfg: LlmDeckConfig = CFG) -> AssemblySpec:
 
     # Feather (PID 5768): USB-C faces +Y (rear wall), screw terminal faces -Y (front),
     # STEMMA QT faces +Z (straight up) on the +X side closest to the OLED.
-    fy_rear = cfg.outer_depth - cfg.wall_t - 0.3
     feather_loc = (
         cfg.feather_x,
-        fy_rear - 1.18 - 25.4,  # PCB 50.8 mm + 1.18 mm USB-C overhang fits flush inside rear wall
+        # Centered between the front stop and rear wall; the USB-C shell sits in the wall opening
+        cfg.outer_depth - cfg.wall_t - cfg.feather_end_clear - cfg.feather_board_l / 2.0,
         cfg.base_floor_t + cfg.feather_standoff_h,
     )
     feather_rot = (0.0, 0.0, -90.0)
@@ -397,6 +397,7 @@ def build_assembly_spec(cfg: LlmDeckConfig = CFG) -> AssemblySpec:
                 probe_distances_mm=(2.5, 5.0, 15.0),
                 mode="assert_blocked",
                 after_parts=("body", "base"),
+                max_play_mm=0.8,
                 label="Faceplate captured forward by Shell lip, backward by Sled stops, and laterally",
             ),
             RetentionCheck(
@@ -419,6 +420,7 @@ def build_assembly_spec(cfg: LlmDeckConfig = CFG) -> AssemblySpec:
                 axes=tuple(ax for ax in all_axes if ax != (0.0, 1.0, 0.0)),
                 probe_distances_mm=(0.6, 1.5),
                 after_parts=("body",),
+                max_play_mm=0.8,
                 label="Sled stays in the shell when picked up",
             ),
             RetentionCheck(
@@ -426,6 +428,7 @@ def build_assembly_spec(cfg: LlmDeckConfig = CFG) -> AssemblySpec:
                 axes=all_axes,
                 probe_distances_mm=(0.8, 1.5),
                 after_parts=("base",),
+                max_play_mm=0.8,
                 label="Feather held in its tray",
             ),
             RetentionCheck(
@@ -433,6 +436,7 @@ def build_assembly_spec(cfg: LlmDeckConfig = CFG) -> AssemblySpec:
                 axes=(*all_axes, inward_normal, outward_normal),
                 probe_distances_mm=(0.6, 1.5),
                 after_parts=("faceplate", "base"),
+                max_play_mm=0.8,
                 label="OLED held between faceplate and backstop ribs",
             ),
             RetentionCheck(
@@ -440,6 +444,7 @@ def build_assembly_spec(cfg: LlmDeckConfig = CFG) -> AssemblySpec:
                 axes=(*all_axes, inward_normal, outward_normal),
                 probe_distances_mm=(0.6, 1.5),
                 after_parts=("faceplate", "base"),
+                max_play_mm=0.8,
                 label="Encoder held between faceplate and buttress",
             ),
             RetentionCheck(

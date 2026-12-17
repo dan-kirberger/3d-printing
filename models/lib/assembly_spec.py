@@ -189,6 +189,9 @@ class RetentionCheck:
     mode: RetentionMode = "assert_blocked"
     after_parts: tuple[str, ...] = ()
     label: str = ""
+    # assert_blocked only: fail if the part can travel further than this. Opposite axes in the
+    # same check are added together, because that total is the wobble a hand feels.
+    max_play_mm: float | None = None
 
     def to_metadata_dict(self) -> dict[str, Any]:
         return {
@@ -198,6 +201,7 @@ class RetentionCheck:
             "mode": self.mode,
             "after_parts": list(self.after_parts),
             "label": self.label,
+            "max_play_mm": self.max_play_mm,
         }
 
 

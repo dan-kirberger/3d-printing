@@ -366,9 +366,13 @@ def build(cfg: LlmDeckConfig = CFG):
         extrude(amount=tray_h)
 
         # 6d. Low Front PCB End-Stop (leaves green screw-terminal holes 100% open!)
+        #     The USB-C shell passes through the rear wall opening, so the PCB edge is what stops
+        #     against the wall. Size the stop from the bare PCB, not PCB + USB-C overhang.
+        stop_y0 = fy_front - 1.6
+        stop_y1 = D - wt - cfg.feather_board_l - 2.0 * cfg.feather_end_clear  # 17.8 mm
         with BuildSketch(Plane.XY.offset(z_floor)):
-            with Locations((fx, fy_front - 0.8)):
-                Rectangle(fw - 2.0, 1.6)
+            with Locations((fx, (stop_y0 + stop_y1) / 2.0)):
+                Rectangle(fw - 2.0, stop_y1 - stop_y0)
         extrude(amount=st_h + 1.5)  # Just below the PCB top, clear of the terminal wire entries
 
         # 6e. XY-PRINTED HORIZONTAL CANTILEVER PCB LATCH (left -X wall)
