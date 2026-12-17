@@ -9,10 +9,20 @@ assembled 6-view Play Mode contact sheet.
 
 from __future__ import annotations
 
+from functools import partial
+
 from build123d import Axis, Compound, Location
 
+from models.bt_gantry_tower import build as build_tower
 from models.bt_gantry_tower import build_parts as build_tower_parts
+from models.bt_gantry_tray import build as build_tray
 from models.bt_gantry_tray import build_parts as build_tray_parts
+from models.lib.assembly_spec import (
+    AssemblySpec,
+    InsertionStep,
+    PartSpec,
+    RetentionCheck,
+)
 from models.lib.bt_gantry import SPEC, GantrySpec
 
 
@@ -71,6 +81,79 @@ def verify_fit(spec: GantrySpec = SPEC) -> None:
     print(f"Travel Mode overlap   : {travel_overlap:.6f} mm^3  ({'PASS' if travel_overlap < 1e-3 else 'FAIL'})")
     print(f"Travel Mode clearances: X = {x_margin:.2f} mm/side | Y = {y_margin:.2f} mm/end")
     print(f"Travel packed envelope: {tray_all.bounding_box().size.X:.1f} x {tray_all.bounding_box().size.Y:.1f} x {bb_placed.max.Z:.1f} mm")
+
+
+def build_assembly_spec(spec: GantrySpec = SPEC) -> AssemblySpec:
+    """Build the declarative Play-Mode `AssemblySpec` for vertical docking simulation.
+
+    The tower's twin female dovetail slots are open at the bottom (`Z = 0`) with a
+    blind 45-deg roof at `Z = spec.dock_h + 0.5` (`32.5 mm`), while the tray's twin
+    male rails rise from `Z = 0..32.0 mm` at its rear mating plane (`Y = -42.0 mm`).
+    Consequently, in Play Mode the tray rests flat on the table (`insertion_order = 0`)
+    and the tower lowers vertically along `-Z` onto the docking rails with zero
+    interference across the full `40 mm` slide-in stroke.
+    """
+    y_dock = -spec.col_outer_d / 2.0  # -42.0 mm
+    slide_z = spec.dock_h + 8.0       # 40.0 mm clear above 32 mm male rails
+
+    return AssemblySpec(
+        name="bt_gantry_play_assembly",
+        description=(
+            "BattleTech MechBay Gantry Dice Tower Play-Mode vertical dovetail rail "
+            "docking onto the Nested Hex Landing-Pad Tray."
+        ),
+        parts=(
+            PartSpec(
+                id="gantry_tray",
+                builder=partial(build_tray, spec),
+                final_location=(0.0, y_dock, 0.0),
+                color=(0.14, 0.15, 0.17),
+                insertion_order=0,
+                role="printed",
+            ),
+            PartSpec(
+                id="gantry_tower",
+                builder=partial(build_tower, spec),
+                final_location=(0.0, 0.0, 0.0),
+                color=(0.45, 0.48, 0.52),
+                insertion_order=1,
+                insertion_path=(
+                    InsertionStep(
+                        delta=(0.0, 0.0, -slide_z),
+                        steps=12,
+                        label="Slide tower downward (-Z) onto tray vertical dovetail rails",
+                    ),
+                ),
+                role="printed",
+            ),
+        ),
+        retention_checks=(
+            RetentionCheck(
+                part_id="gantry_tower",
+                axes=(
+                    (1.0, 0.0, 0.0),
+                    (-1.0, 0.0, 0.0),
+                    (0.0, 1.0, 0.0),
+                    (0.0, -1.0, 0.0),
+                ),
+                probe_distances_mm=(1.0, 5.0, 20.0),
+                mode="assert_blocked",
+                after_parts=("gantry_tray",),
+                label="Vertical dovetail rails block lateral X/Y separation in Play Mode",
+            ),
+            RetentionCheck(
+                part_id="gantry_tower",
+                axes=((0.0, 0.0, 1.0),),
+                probe_distances_mm=(1.0, 5.0, 20.0),
+                mode="allow_free",
+                after_parts=("gantry_tray",),
+                label="Tower lifts straight upward (+Z) to undock for Travel Mode",
+            ),
+        ),
+    )
+
+
+ASSEMBLY_SPEC = build_assembly_spec()
 
 
 if __name__ == "__main__":
