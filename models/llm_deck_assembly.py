@@ -23,9 +23,15 @@ from pathlib import Path
 from build123d import (
     Axis,
     Box,
+    BuildPart,
+    BuildSketch,
     Color,
     Compound,
     Location,
+    Locations,
+    Plane,
+    Polygon,
+    extrude,
     import_step,
 )
 
@@ -51,7 +57,7 @@ from models.lib.assembly_spec import (
     RetentionCheck,
     SnapFitRef,
 )
-from models.lib.llm_deck import CFG, LlmDeckConfig
+from models.lib.llm_deck import CFG, LlmDeckConfig, ring_sector
 from models.lib.vendor_parts import build_proxy_solid, get_vendor_part
 
 VENDOR_CAD_DIR = REPO_ROOT / "import" / "vendor_cad"
@@ -168,12 +174,33 @@ def _build_usbc_plug_tool(cfg: LlmDeckConfig = CFG):
 
 
 def build_led_strip(cfg: LlmDeckConfig = CFG):
-    """7-LED WS2812B strip envelope (assumed dimensions), PCB bottom on Z = 0, LEDs up."""
+    """8-LED WS2812B strip: 7 flat (PCB bottom on Z = 0, LEDs up), the first bent down at -X.
+
+    Width and thickness are measured. The bend and the 4 mm lead sleeve are modeled as rigid.
+    """
     pcb_t = 0.3
     led_h = cfg.strip_stack_t - pcb_t
-    solids = [Box(116.7, 10.0, pcb_t).moved(Location((0.0, 0.0, pcb_t / 2.0)))]
+    solids = [Box(58.35 + cfg.strip_bend_x, cfg.strip_pcb_w, pcb_t).moved(
+        Location(((58.35 - cfg.strip_bend_x) / 2.0, 0.0, pcb_t / 2.0))
+    )]
     for i in range(-3, 4):
         solids.append(Box(5.0, 5.0, led_h).moved(Location((i * 16.67, 0.0, pcb_t + led_h / 2.0))))
+
+    # Bent section: quarter arc, then straight down the left wall
+    bx, tx = -cfg.strip_bend_x, -cfg.strip_tail_x
+    r = bx - tx
+    w = cfg.strip_pcb_w
+    with BuildPart() as arc:
+        with BuildSketch(Plane.XZ.offset(-w / 2.0)):
+            with Locations((bx, -r)):
+                Polygon(*ring_sector(r, r + pcb_t, 90.0, 180.0), align=None)
+        extrude(amount=w)
+    solids.append(arc.part)
+    tail = 16.67 + 8.33 - (cfg.strip_bend_x - 50.0) - r * math.pi / 2.0
+    solids.append(Box(pcb_t, w, tail).moved(Location((tx - pcb_t / 2.0, 0.0, -r - tail / 2.0))))
+    solids.append(Box(led_h, 5.0, 5.0).moved(Location((tx - pcb_t - led_h / 2.0, 0.0, -r - 2.5))))
+    # Clear sleeve over the three leads: 4 mm thick, about 14 mm long
+    solids.append(Box(3.9, w, 14.0).moved(Location((tx - 0.3, 0.0, -r - tail - 7.0))))
     return Compound(children=solids)
 
 
@@ -239,10 +266,10 @@ def build_assembly_spec(cfg: LlmDeckConfig = CFG) -> AssemblySpec:
 
     # Feather (PID 5768): USB-C faces +Y (rear wall), screw terminal faces -Y (front),
     # STEMMA QT faces +Z (straight up) on the +X side closest to the OLED.
-    fy_rear = cfg.outer_depth - cfg.wall_t - 0.3
     feather_loc = (
         cfg.feather_x,
-        fy_rear - 1.18 - 25.4,  # PCB 50.8 mm + 1.18 mm USB-C overhang fits flush inside rear wall
+        # Centered between the front stop and rear wall; the USB-C shell sits in the wall opening
+        cfg.outer_depth - cfg.wall_t - cfg.feather_end_clear - cfg.feather_board_l / 2.0,
         cfg.base_floor_t + cfg.feather_standoff_h,
     )
     feather_rot = (0.0, 0.0, -90.0)
@@ -347,7 +374,7 @@ def build_assembly_spec(cfg: LlmDeckConfig = CFG) -> AssemblySpec:
         hardware=(
             HardwareRef(
                 id="led_strip",
-                vendor_part_id="btf_ws2812b_7led",
+                vendor_part_id="btf_ws2812b_8led",
                 location=(0.0, cfg.dome_y, strip_z),
                 active_ports=("leads",),
                 insertion_order=0,
@@ -397,6 +424,7 @@ def build_assembly_spec(cfg: LlmDeckConfig = CFG) -> AssemblySpec:
                 probe_distances_mm=(2.5, 5.0, 15.0),
                 mode="assert_blocked",
                 after_parts=("body", "base"),
+                max_play_mm=0.8,
                 label="Faceplate captured forward by Shell lip, backward by Sled stops, and laterally",
             ),
             RetentionCheck(
@@ -419,6 +447,7 @@ def build_assembly_spec(cfg: LlmDeckConfig = CFG) -> AssemblySpec:
                 axes=tuple(ax for ax in all_axes if ax != (0.0, 1.0, 0.0)),
                 probe_distances_mm=(0.6, 1.5),
                 after_parts=("body",),
+                max_play_mm=0.8,
                 label="Sled stays in the shell when picked up",
             ),
             RetentionCheck(
@@ -426,6 +455,7 @@ def build_assembly_spec(cfg: LlmDeckConfig = CFG) -> AssemblySpec:
                 axes=all_axes,
                 probe_distances_mm=(0.8, 1.5),
                 after_parts=("base",),
+                max_play_mm=0.8,
                 label="Feather held in its tray",
             ),
             RetentionCheck(
@@ -433,6 +463,7 @@ def build_assembly_spec(cfg: LlmDeckConfig = CFG) -> AssemblySpec:
                 axes=(*all_axes, inward_normal, outward_normal),
                 probe_distances_mm=(0.6, 1.5),
                 after_parts=("faceplate", "base"),
+                max_play_mm=0.8,
                 label="OLED held between faceplate and backstop ribs",
             ),
             RetentionCheck(
@@ -440,6 +471,7 @@ def build_assembly_spec(cfg: LlmDeckConfig = CFG) -> AssemblySpec:
                 axes=(*all_axes, inward_normal, outward_normal),
                 probe_distances_mm=(0.6, 1.5),
                 after_parts=("faceplate", "base"),
+                max_play_mm=0.8,
                 label="Encoder held between faceplate and buttress",
             ),
             RetentionCheck(

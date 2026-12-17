@@ -15,7 +15,7 @@ USB-C status companion for an Electron LLM harness app — retro `1.3"` `128×64
 1. Plug **STEMMA QT Cable #1 (`PID 4399`)** from the **Prop-Maker Feather (`PID 5768`)** STEMMA QT port → either STEMMA QT port on the **`1.3"` OLED (`PID 938`)**.
 2. Plug **STEMMA QT Cable #2 (`PID 4399`)** from the **OLED's second STEMMA QT port** → either STEMMA QT port on the **I2C QT Rotary Encoder (`PID 5880`)**.
 3. Plug a **USB-C data cable** from the Prop-Maker Feather into your Mac.
-4. *(Once the Amazon `B088BRY2SH` WS2812B strip arrives)*: snip the 3-pin JST-SM plug off the input end (verify `→` arrows point **away** from the Feather), trim the strip to **7 LEDs**, and screw `Red → 5V`, `Green → NEO`, `White → GND` into the Feather's screw terminal.
+4. *(Once the Amazon `B088BRY2SH` WS2812B strip arrives)*: snip the 3-pin JST-SM plug off the input end (verify `→` arrows point **away** from the Feather), trim the strip to **8 LEDs** (the first stays dark), and screw the wires from the strip pads `5V → 5V`, `DIN → NEO`, `GND → G` (wire colors vary between batches) into the Feather's screw terminal.
 
 > **Before the LED strip arrives:** The Feather's onboard RGB NeoPixel automatically mirrors the **Left Dome (`Needs You` — pulsing amber)**, and the Rotary Encoder's onboard RGB NeoPixel mirrors the **Right Dome (`Done` — emerald green)**!
 

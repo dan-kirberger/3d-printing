@@ -193,7 +193,7 @@ def build_assembled(cfg: LlmDeckConfig = CFG):
                 extrude(amount=td - cfg.dome_ledge_t + 0.2)
 
         # ------------------------------------------------------------------
-        # 5. Internal 7-LED WS2812B Strip Guide Rails (Z = 40.4 .. 43.8 mm)
+        # 5. Internal WS2812B Strip Guide Rails (Z = 40.4 .. 43.8 mm)
         #    Leaves >1.0 mm vertical clearance above the sliding
         #    Base+Faceplate Sled (max Z = 39.25 mm)
         # ------------------------------------------------------------------
@@ -209,27 +209,39 @@ def build_assembled(cfg: LlmDeckConfig = CFG):
                 Rectangle(54.0, rail_t)
         extrude(amount=-rail_h)
 
-        for sign in (-1.0, 1.0):
+        # Outer rails. The right end has a stop; the left end is open so the strip can bend down.
+        for x0, x1 in ((-cfg.strip_bend_x, -55.2), (55.2, 61.2)):
             with BuildSketch(Plane.XY.offset(inner_z_top)):
                 with Locations(
-                    (sign * 58.2, cfg.dome_y - rail_y_off),
-                    (sign * 58.2, cfg.dome_y + rail_y_off),
+                    ((x0 + x1) / 2.0, cfg.dome_y - rail_y_off),
+                    ((x0 + x1) / 2.0, cfg.dome_y + rail_y_off),
                 ):
-                    Rectangle(6.0, rail_t)
-                # End stops, open in the middle so soldered leads can exit
-                stop_w = 3.9
-                stop_x = sign * (cfg.strip_len / 2.0 + 0.9)
-                stop_y = cfg.strip_w / 2.0 + rail_t - stop_w / 2.0
-                with Locations((stop_x, cfg.dome_y - stop_y), (stop_x, cfg.dome_y + stop_y)):
-                    Rectangle(1.8, stop_w)
+                    Rectangle(x1 - x0, rail_t)
             extrude(amount=-rail_h)
+        with BuildSketch(Plane.XY.offset(inner_z_top)):
+            with Locations((cfg.strip_len / 2.0 + 0.9, cfg.dome_y)):
+                Rectangle(1.8, cfg.strip_w + 2.0 * rail_t)
+        extrude(amount=-rail_h)
+
+        # Left wall recess beside the hanging strip tail and its leads (45 deg lower edge)
+        wall_x = W / 2.0 - wt
+        with BuildSketch(Plane.XZ.offset(-25.0)):
+            Polygon(
+                (-wall_x + 0.2, inner_z_top),
+                (-wall_x - cfg.strip_recess, inner_z_top),
+                (-wall_x - cfg.strip_recess, 13.0),
+                (-wall_x, 13.0 - cfg.strip_recess),
+                (-wall_x + 0.2, 13.0 - cfg.strip_recess),
+                align=None,
+            )
+        extrude(amount=-41.0, mode=Mode.SUBTRACT)
 
         # 5b. 45 deg retaining lips under the strip (support-free upside-down)
         lip_top = inner_z_top - cfg.strip_space_t
         lip_bot = inner_z_top - rail_h
         y_wall = cfg.strip_w / 2.0 + 0.2      # 0.2 mm embedded in the rail
         y_lip = cfg.strip_w / 2.0 - cfg.strip_lip
-        for x0, lip_len in ((-60.0, 4.8), (-24.0, 8.0), (16.0, 8.0), (55.2, 4.8)):
+        for x0, lip_len in ((-cfg.strip_bend_x, cfg.strip_bend_x - 55.2), (-24.0, 8.0), (16.0, 8.0), (55.2, 4.8)):
             for side in (-1.0, 1.0):
                 with BuildSketch(Plane.YZ.offset(x0)):
                     Polygon(

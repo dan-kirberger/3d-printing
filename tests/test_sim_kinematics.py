@@ -899,3 +899,37 @@ def test_bt_gantry_assembly_kinematics_and_retention_pass() -> None:
     assert len(tower_traj.samples) == 13
     assert tower_traj.status == CheckStatus.PASS
     assert tower_traj.samples[-1].event == "seated"
+
+
+@pytest.mark.parametrize(("limit", "expected"), [(2.0, CheckStatus.PASS), (0.8, CheckStatus.FAIL)])
+def test_max_play_sums_opposite_directions(limit: float, expected: CheckStatus) -> None:
+    """A board blocked both ways can still slide; 0.5 + 1.0 mm of gap is 1.5 mm of play."""
+
+    def _tray() -> Any:
+        stops = (_box_from_bounds((0, -2, 0), (10, -0.5, 5)), _box_from_bounds((0, 21, 0), (10, 23, 5)))
+        return stops[0] + stops[1]
+
+    spec = AssemblySpec(
+        name="loose_board",
+        parts=(
+            PartSpec(id="tray", builder=_tray, insertion_order=0),
+            PartSpec(
+                id="board",
+                builder=lambda: _box_from_bounds((0, 0, 1), (10, 20, 3)),
+                insertion_order=1,
+            ),
+        ),
+        retention_checks=(
+            RetentionCheck(
+                part_id="board",
+                axes=((0.0, 1.0, 0.0), (0.0, -1.0, 0.0)),
+                probe_distances_mm=(1.5,),
+                max_play_mm=limit,
+            ),
+        ),
+    )
+    report = SimulationReport(assembly_name="loose_board")
+    run_retention(spec, report)
+    check = next(c for c in report.checks if c.category == "retention")
+    assert check.status == expected
+    assert check.metrics["play_mm"] == {"+Y/-Y": pytest.approx(1.5, abs=0.11)}

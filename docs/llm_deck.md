@@ -20,7 +20,7 @@ USB-C desktop status companion for an Electron LLM harness app — featuring **t
 | 1 | Adafruit **`PID 938`** *(DigiKey)* | Monochrome `1.3"` `128×64` OLED (STEMMA QT, SSD1306) | Chunky 8-bit in-flight counter + scrolling stock-ticker line graph *(optional amber Kapton/gel tint behind bezel)* |
 | 1 | Adafruit **`PID 5880`** *(DigiKey)* | I2C QT Rotary Encoder — **Pre-Soldered** | Push = Clear Flags, Twist = Brightness Dimmer (`5%–100%`), built-in RGB NeoPixel |
 | 2 | Adafruit **`PID 4399`** *(DigiKey)* | `50 mm` STEMMA QT / Qwiic JST-SH 4-pin Cable | Daisy-chains `Feather → OLED → Rotary Encoder` |
-| 1 | Amazon **`B088BRY2SH`** | BTF-LIGHTING WS2812B ECO `5V` `60 LEDs/m` `1m` `IP30` (Black PCB) | Cut **7-LED continuous strip (`~117 mm`)**: LEDs `0–1` = Left Dome (`Needs You`), `2–4` = dark behind bezel, `5–6` = Right Dome (`Done`) |
+| 1 | Amazon **`B088BRY2SH`** | BTF-LIGHTING WS2812B ECO `5V` `60 LEDs/m` `1m` `IP30` (Black PCB) | Cut an **8-LED continuous strip (`~133 mm`)**, keeping the cable end: LED `0` = spare, bent down the left wall, always dark; `1–2` = Left Dome (`Needs You`), `3–5` = dark behind bezel, `6–7` = Right Dome (`Done`) |
 
 ---
 
@@ -33,7 +33,7 @@ flowchart LR
     MCU <-->|"STEMMA QT #1 (50 mm)"| OLED["1.3&quot; 128x64 OLED<br/>(PID 938 · SSD1306)<br/>I2C 0x3D / 0x3C"]
     OLED <-->|"STEMMA QT #2 (50 mm)"| ENC["I2C QT Rotary Encoder<br/>(PID 5880 · Seesaw)<br/>I2C 0x36"]
 
-    MCU -->|"Screw Terminal<br/>5V / NEO / GND<br/>(Pre-wired strip leads)"| STRIP["7-LED Uncut WS2812B Strip<br/>0-1: Left Dome (Needs You)<br/>2-4: Dark Spacer<br/>5-6: Right Dome (Done)"]
+    MCU -->|"Screw Terminal<br/>5V / NEO / GND<br/>(Pre-wired strip leads)"| STRIP["8-LED Uncut WS2812B Strip<br/>0: Dark spare (bent down left wall)<br/>1-2: Left Dome (Needs You)<br/>3-5: Dark Spacer<br/>6-7: Right Dome (Done)"]
 ```
 
 ### I2C Bus Address Map (Zero Conflicts)
@@ -95,20 +95,21 @@ Newline-delimited JSON over `usb_cdc.data` (115200 nominal baud; USB CDC runs at
 | Faceplate, knob | `llm_deck_faceplate.py`, `llm_deck_knob.py` | Unchanged |
 
 **Assembly**
-1. Bow the LED strip slightly and press it up past the lips inside the shell: LEDs toward the deck, lead end on the left seen from the front. Let the leads hang out the open back.
+1. Bow the LED strip slightly and press it up past the lips inside the shell: LEDs toward the deck, lead end on the left seen from the front, far end against the right stop. Gently curve the first LED down the left wall, bending at the copper pads, never at the solder joint. Let the leads hang out the open back.
 2. Slip the Feather's right edge under the fixed lip, then press the left edge down past the latch.
-3. Press the OLED and encoder into the faceplate, connect both STEMMA QT cables, and dock the faceplate on the front of the sled.
-4. With the sled behind the shell, screw the strip leads into `5V` / `NEO` / `GND`. Leave about `120 mm` of lead (`65 mm` is the bare minimum).
-5. Slide the sled forward until both rear detents click, then press on the knob.
-6. Drop each dome in with its tabs in the notches and twist clockwise about `35°` until it clicks and stops. Twist back to remove.
+3. Set the OLED on its four faceplate pins. Put the encoder in its cradle and tighten its panel nut from the front. Connect both STEMMA QT cables.
+4. With the sled behind the shell, screw the strip leads into `5V` / `NEO` / `GND` (labels are on the back of the board; match to the `5V` / `DIN` / `GND` pads printed on the strip, not to wire color) before the faceplate covers the terminals. Leave about `120 mm` of lead (`65 mm` is the bare minimum).
+5. Rest the faceplate on the front of the sled, leaning back against the two outer posts. **Nothing snaps here;** it stays loose until the shell holds it. Tuck the cables inside the tray walls.
+6. Hold the faceplate against the sled and slide both forward into the shell until the two rear detents click. Press on the knob.
+7. Drop each dome in with its tabs in the notches and twist clockwise about `35°` until it clicks and stops. Twist back to remove.
 
-**Not measured yet:** the simulation assumes the strip is `10.0 mm` wide and `1.9 mm` tall in total. Check the real strip before printing the shell; the lips leave `2.2 mm`.
+**Strip size:** measured `9.25 mm` wide and `1.27 mm` thick at an LED. The channel is `9.85 mm` wide and the lips leave `2.2 mm` of height, and the left end is open so the spare LED section can bend down the wall. The joint (`2 mm`) and its clear sleeve (`4 mm`) hang there in a `1.4 mm` wall recess. Cut the `5 mm` black jacket back to the clear sleeve; it is too thick to pass the faceplate.
 
 ---
 
 ## 6. Build Roadmap
 
 1. **Bench Bring-Up (Now):** Plug `PID 5768 → PID 938 → PID 5880` with `2× PID 4399` cables, flash `firmware/llm_deck/`, verify OLED ticker + knob push/twist + `mock_host.py` USB JSON.
-2. **LED Strip & Dome Test:** Screw in 7-LED segment of `B088BRY2SH` WS2812B strip; test-print translucent PETG fluted Fresnel dome prototypes on the X2D.
+2. **LED Strip & Dome Test:** Screw in 8-LED segment of `B088BRY2SH` WS2812B strip; test-print translucent PETG fluted Fresnel dome prototypes on the X2D.
 3. **Parametric Enclosure (`build123d`):** Print and fit-check v3.2 (section 5).
 4. **App hookup:** Drop `firmware/llm_deck/electron_bridge.ts` into the host app, enable `WORK_STEALTH_MODE = True` at home, and take it to the office!
