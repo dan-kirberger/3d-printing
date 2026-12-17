@@ -5,7 +5,7 @@ Hardware (100% Zero-Solder, USB-C Powered):
   - Adafruit RP2040 Prop-Maker Feather (PID 5768)
   - Adafruit Monochrome 1.3" 128x64 OLED STEMMA QT (PID 938, SSD1306 @ 0x3D or 0x3C)
   - Adafruit I2C QT Rotary Encoder Pre-Soldered (PID 5880, Seesaw @ 0x36)
-  - 7-LED WS2812B 60 LED/m strip on Feather Screw Terminal (5V / NEO / GND)
+  - 8-LED WS2812B 60 LED/m strip on Feather Screw Terminal (5V / NEO / GND)
       LEDs 0..1 -> Left Alarm Dome  ("NEEDS YOU" - animated warm amber/red)
       LEDs 2..4 -> Dark spacer under top bezel
       LEDs 5..6 -> Right Alarm Dome ("DONE"      - calm emerald green)
@@ -52,10 +52,11 @@ OLED_HEIGHT = 64
 OLED_CANDIDATE_ADDRS = (0x3D, 0x3C)
 ENCODER_ADDR = 0x36
 
-# 7-LED uncut WS2812B 60 LED/m strip (~117 mm)
-STRIP_NUM_LEDS = 7
-LEFT_DOME_LEDS = (0, 1)    # "NEEDS YOU" (Approval / Input)
-RIGHT_DOME_LEDS = (5, 6)   # "DONE"      (Done & Unread)
+# 8-LED uncut WS2812B 60 LED/m strip. LED 0 is a spare that stays dark: it bends down the
+# left wall so the soldered joint has room.
+STRIP_NUM_LEDS = 8
+LEFT_DOME_LEDS = (1, 2)    # "NEEDS YOU" (Approval / Input)
+RIGHT_DOME_LEDS = (6, 7)   # "DONE"      (Done & Unread)
 
 # Ticker & timing
 HISTORY_LEN = 38           # 38 samples * 2 px = 76 px wide line chart

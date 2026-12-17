@@ -45,7 +45,7 @@ class LlmDeckConfig:
     shaft_clear: float = 0.20        # 6.0 mm D-shaft press-fit clearance
 
     # ------------------------------------------------------------------
-    # 2x Fluted Alarm Domes & Uncut 7-LED WS2812B Strip (60 LED/m)
+    # 2x Fluted Alarm Domes & Uncut 8-LED WS2812B Strip (60 LED/m)
     #   60 LED/m pitch = 16.67 mm -> LEDs 0,1 centered at -41.7 mm;
     #   LEDs 5,6 centered at +41.7 mm; LEDs 2,3,4 stay dark under top deck!
     # ------------------------------------------------------------------
@@ -73,12 +73,18 @@ class LlmDeckConfig:
     dome_nub_r: float = 0.8
     dome_nub_bite: float = 0.15      # Radial interference as the tab passes the nub
 
-    strip_len: float = 120.0         # Fits 7 uncut LEDs (~117 mm) + small margin
-    strip_w: float = 10.6            # 10.0 mm IP30 strip + 0.6 mm clearance
+    strip_len: float = 120.0         # Flat part: 7 LEDs (~117 mm) + small margin
+    strip_pcb_w: float = 9.25        # Measured on the real strip
+    strip_w: float = 9.85            # Channel between rails: strip + 0.6 mm clearance
     strip_channel_h: float = 3.4     # Depth of internal LED strip guide rails, incl. retaining lips
-    strip_stack_t: float = 1.9       # Assumed: 0.3 mm flex PCB + 1.6 mm WS2812B package
-    strip_space_t: float = 2.2       # Deck underside -> lips (0.3 mm play)
-    strip_lip: float = 0.9           # Inward lip per side; strip bows to snap past the 8.8 mm gap
+    strip_stack_t: float = 1.27      # Measured overall thickness at an LED
+    strip_space_t: float = 2.2       # Deck underside -> lips; spare height is for the wire joints
+    strip_lip: float = 0.9           # Inward lip per side; strip bows to snap past the 8.05 mm gap
+    # One spare, unlit LED at the lead end bends down the left wall, so the soldered joint and its
+    # 4 mm thick sleeve hang in open space instead of turning a corner in 6.7 mm.
+    strip_bend_x: float = 58.6       # Left rails end here and the strip starts to bend
+    strip_tail_x: float = 63.9       # Inner face of the hanging tail (5.3 mm bend radius)
+    strip_recess: float = 1.4        # Left inner wall thinned from 3.0 to 1.6 mm beside the tail
 
     # ------------------------------------------------------------------
     # Flat-Printed Front Faceplate (docks onto Base Sled wide-open on desk,
