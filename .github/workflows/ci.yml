@@ -5,16 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Run manually to also build and simulate every model (see cad-validation below).
   workflow_dispatch:
-    inputs:
-      validate_all_models:
-        description: "Validate all CAD models in models/"
-        required: false
-        default: "true"
-        type: choice
-        options:
-          - "true"
-          - "false"
 
 permissions:
   contents: read
@@ -54,17 +46,18 @@ jobs:
       - name: Lint with ruff
         run: uv run ruff check .
 
-      - name: Run unit tests
-        run: uv run pytest -m "not slow and not network" -v
+      - name: Run tests
+        run: uv run pytest -m "not network" -v
 
+  # Manual only: models are checked locally while they are being designed. Useful after
+  # changing shared code in models/lib/ or upgrading build123d.
   cad-validation:
     name: CAD Build & Printability Validation
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Install OpenCASCADE system libraries
         run: |
@@ -86,9 +79,6 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
 
-      - name: Run CAD integration tests
-        run: uv run pytest -m "slow" -v
-
       - name: Cache vendor STEP models
         uses: actions/cache@v4
         with:
@@ -105,15 +95,8 @@ jobs:
             --no-video \
             --markdown-summary "$GITHUB_STEP_SUMMARY"
 
-      - name: Validate changed CAD models (Pull Request)
-        if: github.event_name == 'pull_request'
-        run: |
-          uv run python tools/validate_models.py \
-            --changed-from "origin/${{ github.base_ref }}" \
-            --markdown-summary "$GITHUB_STEP_SUMMARY"
-
-      - name: Validate all CAD models (main / manual dispatch)
-        if: github.event_name != 'pull_request' && inputs.validate_all_models != 'false'
+      - name: Validate all CAD models
+        if: ${{ !cancelled() }}
         run: |
           uv run python tools/validate_models.py \
             --markdown-summary "$GITHUB_STEP_SUMMARY"

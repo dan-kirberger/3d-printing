@@ -20,7 +20,7 @@ USB-C desk console for an LLM coding app: OLED session counter, two alarm domes 
 
 **In progress**
 - v3.2 and the simulator improvements are on branch `feat/llm-deck-v3.2`. Check whether its PR has merged.
-- That PR is the first GitHub run of the CI fix that fetches vendor STEP files before simulating (`.github/workflows/ci.yml`).
+- GitHub checks do not simulate this model. Run the commands below locally after any change.
 
 ## Files and commands
 | What | Where |

@@ -71,7 +71,7 @@ For multi-part mechanical enclosures, snap-fit lids, sliding bases, or assemblie
   uv run python tools/simulate_assembly.py models/<project>_assembly.py --video
   ```
   Verifies swept multi-step insertion trajectories (with `FlexZone` snap-detent detection), 6-DOF post-assembly retention (`assert_blocked`, `assert_detent`, `allow_free`), functional actuation sweeps (`linear` click-travel, `rotary` spin, external `plug_sweep`), port keep-out & 3D cable slack routing, and renders a headless MP4/GIF cutaway animation in `renders/`.
-- **Batch CI check across all assemblies:** `uv run python tools/simulate_assembly.py --all --no-video`
+- **Batch check across all assemblies (run locally; pull requests do not run it):** `uv run python tools/simulate_assembly.py --all --no-video`
 - **Analytical cantilever snap-fit & Z-layer orientation check (`models/lib/snap_fit.py`):** Declare each printed retention clip as a `SnapFitRef` (or call `analyze_cantilever_snap()` directly) to check peak bending strain against PLA/PETG/ABS/ASA limits, tactile insertion/retention forces, and **FDM Z-layer delamination risk** (flags clips whose bending tension pulls across Z layer lines instead of continuous XY perimeters).
 
 #### What a green run does *not* prove

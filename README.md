@@ -53,7 +53,7 @@ Downloaded `.uf2` images and CircuitPython library bundles are cached locally in
 │   ├── simulate_assembly.py                        # Declarative assembly simulator CLI (single & --all CI mode)
 │   ├── sim/                                        # Kinematics, 6-DOF retention, cables, report & video renderers
 │   ├── fetch_cad_part.py                           # SHA-256 verified vendor STEP CAD fetcher & local cache
-│   ├── validate_models.py                          # Batch build, watertightness & X2D fit validator for CI
+│   ├── validate_models.py                          # Batch build, watertightness & X2D fit validator
 │   ├── bambu_studio.py                             # Cross-platform Bambu Studio CLI & GUI helper
 │   └── flash_circuitpython.py                      # Cross-platform CircuitPython flash & deploy helper
 ├── .agents/skills/
@@ -72,7 +72,7 @@ Downloaded `.uf2` images and CircuitPython library bundles are cached locally in
 ```
 
 ### Testing & Automated Validation (CI)
-Run the same checks locally that GitHub Actions runs on every pull request:
+GitHub Actions runs `ruff` and the tests on every pull request. Building and simulating real models is done locally while designing (or manually: Actions → CI → *Run workflow*):
 ```bash
 # Lint Python tooling, shared CAD libraries, and tests
 uv run ruff check .
