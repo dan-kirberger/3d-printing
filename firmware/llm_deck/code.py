@@ -1,28 +1,35 @@
 """
-LLM Deck — CircuitPython Firmware (Concept B)
+LLM Deck — CircuitPython Firmware (protocol v2)
 
 Hardware (100% Zero-Solder, USB-C Powered):
   - Adafruit RP2040 Prop-Maker Feather (PID 5768)
   - Adafruit Monochrome 1.3" 128x64 OLED STEMMA QT (PID 938, SSD1306 @ 0x3D or 0x3C)
   - Adafruit I2C QT Rotary Encoder Pre-Soldered (PID 5880, Seesaw @ 0x36)
-  - 8-LED WS2812B 60 LED/m strip on Feather Screw Terminal (5V / NEO / GND)
-      LEDs 0..1 -> Left Alarm Dome  ("NEEDS YOU" - animated warm amber/red)
-      LEDs 2..4 -> Dark spacer under top bezel
-      LEDs 5..6 -> Right Alarm Dome ("DONE"      - calm emerald green)
+  - WS2812B 60 LED/m strip on Feather Screw Terminal (5V / NEO / GND)
+      LEDs 3..5  -> Left Alarm Dome  ("NEEDS YOU" - pulsing red)
+      LEDs 9..11 -> Right Alarm Dome ("UNREAD"    - breathing green)
+      All other LEDs stay dark (mapped on the assembled deck with a color test)
 
-Bench-test friendly before the LED strip arrives:
-  - Feather onboard NeoPixel mirrors Left Dome ("NEEDS YOU")
-  - Rotary Encoder onboard NeoPixel mirrors Right Dome ("DONE")
+Pages (twist the knob to rotate):
+  - HOME  : ACTIVE | NEED YOU (flashes when > 0) | UNREAD session counts
+  - USAGE : Up to 3 spend budgets, each a 0-100% bar with spent / limit
 
 Controls (PID 5880 Rotary Knob):
-  - Twist CW / CCW : Smoothly dim/brighten both OLED and alarm bulbs (5%..100%)
-  - Short Press    : Clear active alarm flags & send {"event":"clear"} to the host app
-  - Long Press     : Toggle DND / Standby dim (or trigger test alert in Demo mode)
+  - Twist          : Next / previous page            -> {"event":"page","page":"usage"}
+  - Short Press    : Ask the host to open a session that needs you -> {"event":"open_needs_you"}
+  - Long Press     : Toggle mute (domes off)          -> {"event":"mute","enabled":true}
 
-USB Protocol (NDJSON over usb_cdc.data):
-  Host -> Device:  {"inflight": 4, "needs_you": 1, "done": 1}\n
-                   (also accepts "approval" and "input" which roll into needs_you)
-  Device -> Host:  {"event": "clear", "brightness": 0.45}\n
+USB Protocol v2 (NDJSON over usb_cdc.data). Every host line is a partial update:
+  Host -> Device:
+    {"sessions": {"active": 5, "needs_you": 1, "unread": 2}}
+    {"budgets": [{"label": "API", "spent": 12.4, "limit": 40}]}
+    {"ping": true}
+  Device -> Host:
+    {"event": "ready", "fw": "0.2.0", "proto": 2, "pages": ["home", "usage"]}
+    {"event": "open_needs_you", "needs_you": 1}
+    {"event": "page", "page": "usage"}
+    {"event": "mute", "enabled": true}
+    {"event": "pong"}
 """
 
 import json
@@ -33,6 +40,16 @@ import digitalio
 import displayio
 import neopixel
 import usb_cdc
+
+# Optional personalization: drop a brand.py next to code.py on CIRCUITPY (not in this repo).
+#   NAME = "MY DECK"            # Splash title, 3x5 font characters only
+#   LOGO_W, LOGO_H = 56, 56     # Logo size in pixels (LOGO_H <= 64)
+#   LOGO_ROWS = (0x..., ...)    # One int per row, most significant bit = leftmost pixel
+#   SPLASH_SECONDS = 2.0        # Optional
+try:
+    import brand
+except ImportError:
+    brand = None
 from i2cdisplaybus import I2CDisplayBus
 import adafruit_displayio_ssd1306
 from adafruit_seesaw import (
@@ -42,39 +59,36 @@ from adafruit_seesaw import (
     seesaw,
 )
 
+
 # ==============================================================================
 # Configuration
 # ==============================================================================
-FW_VERSION = "0.1.0"
+FW_VERSION = "0.2.1"
+PROTO_VERSION = 2
+DEVICE_NAME = getattr(brand, "NAME", "LLM DECK")
 
 OLED_WIDTH = 128
 OLED_HEIGHT = 64
 OLED_CANDIDATE_ADDRS = (0x3D, 0x3C)
 ENCODER_ADDR = 0x36
 
-# 8-LED uncut WS2812B 60 LED/m strip. LED 0 is a spare that stays dark: it bends down the
-# left wall so the soldered joint has room.
-STRIP_NUM_LEDS = 8
-LEFT_DOME_LEDS = (1, 2)    # "NEEDS YOU" (Approval / Input)
-RIGHT_DOME_LEDS = (6, 7)   # "DONE"      (Done & Unread)
+# WS2812B 60 LED/m strip (16.67 mm pitch). Mapped on the assembled deck with a color
+# test: each dome shows 3 LEDs. STRIP_NUM_LEDS is generous so any LEDs past the domes
+# are held dark.
+STRIP_NUM_LEDS = 13
+LEFT_DOME_LEDS = (3, 4, 5)     # "NEEDS YOU"
+RIGHT_DOME_LEDS = (9, 10, 11)  # "UNREAD"
 
-# Ticker & timing
-HISTORY_LEN = 38           # 38 samples * 2 px = 76 px wide line chart
-LIVE_TICK_SECONDS = 30.0   # 38 * 30s = ~19 min rolling window in live mode
-DEMO_TICK_SECONDS = 1.6    # Lively ticker speed during standalone demo mode
-HOST_TIMEOUT_SECONDS = 90.0  # Auto-dim to standby if the host app disconnects/sleeps
+PAGES = ("home", "usage")
+MAX_BUDGETS = 3
+HOST_TIMEOUT_SECONDS = 90.0    # Footer shows NO HOST if the host goes quiet
+LONG_PRESS_SECONDS = 0.7
+BRIGHTNESS = 1.0               # Pinned at full
 
-DEFAULT_BRIGHTNESS = 0.50
-MIN_BRIGHTNESS = 0.05
-MAX_BRIGHTNESS = 1.00
-BRIGHTNESS_STEP = 0.05
-DIM_OVERLAY_SECONDS = 1.4
-
-# Alarm base RGB colors (scaled by brightness)
-COLOR_NEEDS_YOU = (255, 96, 0)     # Warm industrial amber-orange
-COLOR_DONE = (0, 235, 95)          # Crisp emerald green
-COLOR_IDLE_HINT = (0, 28, 36)      # Very faint teal heartbeat on Feather PCB LED
-COLOR_CLEAR_FLASH = (220, 240, 255)
+# Alarm base RGB colors (tuned for the printed domes)
+COLOR_NEEDS_YOU = (255, 18, 0)     # Alarm red
+COLOR_UNREAD = (0, 120, 40)        # Deep emerald
+COLOR_PRESS_FLASH = (220, 240, 255)
 
 # ==============================================================================
 # Compact 8-Bit Pixel Fonts (Zero External Font Files Required)
@@ -91,6 +105,7 @@ FONT_4x7 = {
     "8": ("0110", "1001", "1001", "0110", "1001", "1001", "0110"),
     "9": ("0110", "1001", "1001", "0111", "0001", "0001", "1110"),
     "+": ("0000", "0010", "0010", "1111", "0010", "0010", "0000"),
+    "-": ("0000", "0000", "0000", "1111", "0000", "0000", "0000"),
 }
 
 FONT_3x5 = {
@@ -105,26 +120,40 @@ FONT_3x5 = {
     "8": ("111", "101", "111", "101", "111"),
     "9": ("111", "101", "111", "001", "111"),
     "A": ("010", "101", "111", "101", "101"),
+    "B": ("110", "101", "110", "101", "110"),
     "C": ("011", "100", "100", "100", "011"),
     "D": ("110", "101", "101", "101", "110"),
     "E": ("111", "100", "110", "100", "111"),
+    "F": ("111", "100", "110", "100", "100"),
+    "G": ("011", "100", "101", "101", "011"),
+    "H": ("101", "101", "111", "101", "101"),
     "I": ("111", "010", "010", "010", "111"),
+    "J": ("001", "001", "001", "101", "010"),
     "K": ("101", "101", "110", "101", "101"),
     "L": ("100", "100", "100", "100", "111"),
     "M": ("101", "111", "111", "101", "101"),
     "N": ("111", "101", "101", "101", "101"),
     "O": ("111", "101", "101", "101", "111"),
+    "P": ("110", "101", "110", "100", "100"),
+    "Q": ("010", "101", "101", "110", "011"),
     "R": ("110", "101", "110", "101", "101"),
     "S": ("011", "100", "010", "001", "110"),
     "T": ("111", "010", "010", "010", "010"),
     "U": ("101", "101", "101", "101", "111"),
     "V": ("101", "101", "101", "101", "010"),
+    "W": ("101", "101", "111", "111", "101"),
+    "X": ("101", "101", "010", "101", "101"),
     "Y": ("101", "101", "010", "010", "010"),
     "Z": ("111", "001", "010", "100", "111"),
     "!": ("010", "010", "010", "000", "010"),
     "%": ("101", "001", "010", "100", "101"),
     ":": ("000", "010", "000", "010", "000"),
     "-": ("000", "000", "111", "000", "000"),
+    ".": ("000", "000", "000", "000", "010"),
+    "$": ("011", "110", "010", "011", "110"),
+    "/": ("001", "001", "010", "100", "100"),
+    "+": ("000", "010", "111", "010", "000"),
+    "?": ("110", "001", "010", "000", "010"),
     " ": ("000", "000", "000", "000", "000"),
 }
 
@@ -246,155 +275,200 @@ def draw_big_digit(bmp, ch, x, y, scale=3, val=1):
                 fill_rect(bmp, x + c * scale, y + r * scale, scale, scale, val)
 
 
-def draw_text_3x5(bmp, text, x, y, val=1, spacing=1):
+def draw_text_3x5(bmp, text, x, y, val=1, spacing=1, scale=1):
     cx = x
     for ch in text.upper():
         glyph = FONT_3x5.get(ch, FONT_3x5[" "])
         for r, row in enumerate(glyph):
             for c, bit in enumerate(row):
                 if bit == "1":
-                    set_px(bmp, cx + c, y + r, val)
-        cx += 3 + spacing
+                    if scale == 1:
+                        set_px(bmp, cx + c, y + r, val)
+                    else:
+                        fill_rect(bmp, cx + c * scale, y + r * scale, scale, scale, val)
+        cx += (3 + spacing) * scale
 
 
-def draw_pill(bmp, x, y, text, active=True):
-    w = len(text) * 4 + 3
-    h = 9
-    if active:
-        fill_rect(bmp, x, y, w, h, 1)
-        draw_text_3x5(bmp, text, x + 2, y + 2, val=0)
-    else:
-        # Subtle corner dots when inactive
-        set_px(bmp, x, y + h - 1, 1)
-        set_px(bmp, x + w - 1, y + h - 1, 1)
+def text_width_3x5(text, spacing=1, scale=1):
+    return max(0, len(text) * (3 + spacing) - spacing) * scale
+
+
+def draw_logo(bmp, rows, w, x, y, val=1):
+    for r, bits in enumerate(rows):
+        for c in range(w):
+            if (bits >> (w - 1 - c)) & 1:
+                set_px(bmp, x + c, y + r, val)
+
+
 
 
 def render_splash(display, bmp):
     if display is None:
         return
     bmp.fill(0)
-    draw_text_3x5(bmp, "LLM DECK", 41, 18, val=1, spacing=3)
-    draw_text_3x5(bmp, "V" + FW_VERSION, 50, 34, val=1, spacing=2)
-    draw_line(bmp, 16, 46, 112, 46, 1)
+    rows = getattr(brand, "LOGO_ROWS", None)
+    if rows:
+        # Logo on the left, name stacked word-by-word on the right
+        w = brand.LOGO_W
+        h = len(rows)
+        draw_logo(bmp, rows, w, 2, (OLED_HEIGHT - h) // 2)
+        x0 = w + 6
+        col_w = OLED_WIDTH - x0 - 2
+        words = DEVICE_NAME.split()
+        y = 8 if len(words) > 1 else 20
+        for word in words[:2]:
+            tw = text_width_3x5(word, spacing=1, scale=2)
+            draw_text_3x5(bmp, word, x0 + max(0, (col_w - tw) // 2), y, spacing=1, scale=2)
+            y += 16
+        ver = "V" + FW_VERSION
+        draw_text_3x5(bmp, ver, x0 + max(0, (col_w - text_width_3x5(ver)) // 2), 52)
+    else:
+        tw = text_width_3x5(DEVICE_NAME, spacing=3)
+        draw_text_3x5(bmp, DEVICE_NAME, (OLED_WIDTH - tw) // 2, 18, val=1, spacing=3)
+        draw_text_3x5(bmp, "V" + FW_VERSION, 50, 34, val=1, spacing=2)
+        draw_line(bmp, 16, 46, 112, 46, 1)
     display.refresh()
+
+
+
+def draw_big_number(bmp, n, cx, y, scale=4, val=1):
+    """Two big digits centered on cx. None draws dashes."""
+    s = "--" if n is None else ("%d" % min(99, max(0, n)))
+    dw = 4 * scale
+    gap = scale
+    total = len(s) * dw + (len(s) - 1) * gap
+    x = cx - total // 2
+    for ch in s:
+        draw_big_digit(bmp, ch, x, y, scale=scale, val=val)
+        x += dw + gap
+
+
+def draw_text_centered(bmp, text, cx, y, val=1, spacing=1, scale=1):
+    draw_text_3x5(bmp, text, cx - text_width_3x5(text, spacing, scale) // 2, y, val, spacing, scale)
+
+
+def draw_text_right(bmp, text, x_right, y, val=1, spacing=1):
+    draw_text_3x5(bmp, text, x_right - text_width_3x5(text, spacing) + 1, y, val, spacing)
+
+
+def fmt_money(v):
+    if v is None:
+        return "--"
+    if v < 10:
+        return "$%.2f" % v
+    if v < 1000:
+        return "$%d" % int(v + 0.5)
+    return "$%.1fK" % (v / 1000.0)
+
+
+# ==============================================================================
+# Pages
+# ==============================================================================
+def draw_footer(bmp, state, now):
+    # Status on the left, page dots on the right
+    if state["host_seen"] is None:
+        status = "NO HOST"
+    elif now - state["host_seen"] > HOST_TIMEOUT_SECONDS:
+        status = "HOST LOST"
+    elif state["muted"]:
+        status = "MUTED"
+    else:
+        status = ""
+    if status:
+        draw_text_3x5(bmp, status, 1, 58)
+    n = len(PAGES)
+    x = OLED_WIDTH - 1 - (n * 6 - 2)
+    for i in range(n):
+        if i == state["page"]:
+            fill_rect(bmp, x, 58, 4, 4, 1)
+        else:
+            set_px(bmp, x, 58)
+            set_px(bmp, x + 3, 58)
+            set_px(bmp, x, 61)
+            set_px(bmp, x + 3, 61)
+        x += 6
+
+
+def render_home(bmp, state, now):
+    s = state["sessions"]
+    has = s is not None
+    cols = (
+        ("ACTIVE", s["active"] if has else None, False),
+        ("NEED YOU", s["needs_you"] if has else None, True),
+        ("UNREAD", s["unread"] if has else None, False),
+    )
+    col_w = OLED_WIDTH // 3
+    blink_on = int(now * 2.0) % 2 == 0
+    for i, (label, n, flashes) in enumerate(cols):
+        x0 = i * col_w + (1 if i else 0)
+        cx = x0 + col_w // 2
+        inverted = flashes and n and n > 0 and blink_on
+        fg = 1
+        if inverted:
+            fill_rect(bmp, x0, 0, col_w - 1, 46, 1)
+            fg = 0
+        draw_big_number(bmp, n, cx, 4, scale=4, val=fg)
+        draw_text_centered(bmp, label, cx, 37, val=fg)
+    # Thin dotted dividers
+    for i in (1, 2):
+        x = i * col_w
+        for y in range(2, 46, 3):
+            set_px(bmp, x, y)
+    draw_footer(bmp, state, now)
+
+
+def draw_budget(bmp, b, y, bar_h):
+    """One budget row: label and spend on top, a 0-100% fill bar below."""
+    label = str(b.get("label", "?")).upper()[:12]
+    spent = b.get("spent")
+    limit = b.get("limit")
+    draw_text_3x5(bmp, label, 1, y)
+    pct = None
+    if spent is not None and limit:
+        pct = 100.0 * spent / limit
+    txt = fmt_money(spent) + "/" + fmt_money(limit)
+    if pct is not None:
+        txt += "  %d%%" % int(pct + 0.5)
+    draw_text_right(bmp, txt, OLED_WIDTH - 2, y)
+
+    # Outlined bar; past 100% it stays full
+    x0, x1 = 1, OLED_WIDTH - 2
+    by = y + 8
+    draw_line(bmp, x0, by, x1, by)
+    draw_line(bmp, x0, by + bar_h - 1, x1, by + bar_h - 1)
+    draw_line(bmp, x0, by, x0, by + bar_h - 1)
+    draw_line(bmp, x1, by, x1, by + bar_h - 1)
+    if pct is not None:
+        inner = x1 - x0 - 3
+        fill = int(inner * max(0.0, min(pct, 100.0)) / 100.0 + 0.5)
+        if fill > 0:
+            fill_rect(bmp, x0 + 2, by + 2, fill, bar_h - 4, 1)
+
+
+def render_usage(bmp, state, now):
+    budgets = state["budgets"][:MAX_BUDGETS]
+    if not budgets:
+        draw_text_centered(bmp, "NO USAGE DATA", OLED_WIDTH // 2, 24)
+        draw_footer(bmp, state, now)
+        return
+    # Rows share the space above the footer: 2 budgets get tall bars, 3 get slimmer ones
+    row_h = min(27, 56 // len(budgets))
+    bar_h = row_h - 10
+    y0 = 2 if len(budgets) < 3 else 0
+    for i, b in enumerate(budgets):
+        draw_budget(bmp, b, y0 + i * row_h, bar_h)
+    if len(budgets) < 3:
+        draw_footer(bmp, state, now)
 
 
 def render_oled(display, bmp, state, now):
     if display is None:
         return
-
     bmp.fill(0)
-
-    # 1. Big chunky 8-bit 2-digit in-flight session counter on left (x = 3..34)
-    count = max(0, min(99, state["inflight"]))
-    s_count = f"{count:02d}"
-    draw_big_digit(bmp, s_count[0], 3, 5, scale=3)
-    draw_big_digit(bmp, s_count[1], 19, 5, scale=3)
-
-    # 2. Mode / Run label beneath digits
-    if state["dnd"]:
-        label = "MUTED"
-    elif state["standby"]:
-        label = "SLEEP"
-    elif state["mode"] == "demo":
-        label = "DEMO"
+    if PAGES[state["page"]] == "usage":
+        render_usage(bmp, state, now)
     else:
-        label = "RUN" if count > 0 else "IDLE"
-    draw_text_3x5(bmp, label, 4, 30, val=1, spacing=1)
-
-    # 3. Bottom-left compact status pills matching the 2 alarm bulbs
-    blink_on = int(now * 3.0) % 2 == 0
-    needs_active = state["needs_you"] > 0 and not state["dnd"]
-    done_active = state["done"] > 0 and not state["dnd"]
-    draw_pill(bmp, 3, 41, "!", active=(needs_active and blink_on))
-    draw_pill(bmp, 15, 41, "OK", active=done_active)
-
-    # 4. Dotted vertical divider between counter & stock ticker
-    for py in range(2, 52, 2):
-        set_px(bmp, 39, py, 1)
-
-    # 5. Right pane: Primitive Wall-Street Stock-Ticker Line Graph (x = 44..122, y = 7..50)
-    chart_x0 = 44
-    chart_w = 78
-    chart_y_top = 8
-    chart_y_bot = 50
-    chart_h = chart_y_bot - chart_y_top
-
-    # Subtle dotted horizontal baseline & mid-grid
-    for px in range(chart_x0, chart_x0 + chart_w, 4):
-        set_px(bmp, px, chart_y_bot, 1)
-        set_px(bmp, px, chart_y_top + chart_h // 2, 1)
-    # Left Y-axis spine
-    for py in range(chart_y_top, chart_y_bot + 1, 2):
-        set_px(bmp, chart_x0 - 1, py, 1)
-
-    hist = state["history"]
-    y_max = max(6, max(hist) if hist else 6)
-
-    def to_y(v):
-        clamped = max(0, min(y_max, v))
-        return chart_y_bot - int((clamped / y_max) * chart_h)
-
-    step_x = 2
-    n_pts = len(hist)
-    for i in range(n_pts):
-        x = chart_x0 + i * step_x
-        y = to_y(hist[i])
-        if i > 0:
-            px = chart_x0 + (i - 1) * step_x
-            py = to_y(hist[i - 1])
-            draw_line(bmp, px, py, x, y, 1)
-        # Subtle vertical stipple underneath the curve
-        for fy in range(y + 3, chart_y_bot, 4):
-            set_px(bmp, x, fy, 1)
-
-    # Live blinking cursor cross at rightmost data point
-    if n_pts > 0 and (int(now * 2.5) % 2 == 0):
-        lx = chart_x0 + (n_pts - 1) * step_x
-        ly = to_y(hist[-1])
-        set_px(bmp, lx + 1, ly, 1)
-        set_px(bmp, lx, ly - 1, 1)
-        set_px(bmp, lx, ly + 1, 1)
-
-    # Event pips (tiny triangles along top edge of ticker when Needs You / Done fired)
-    for ev_age, ev_kind in state["events"]:
-        ex = chart_x0 + (n_pts - 1 - ev_age) * step_x
-        if chart_x0 <= ex < chart_x0 + chart_w:
-            if ev_kind == "attn":
-                # Upward spike pip
-                set_px(bmp, ex, 2, 1)
-                set_px(bmp, ex - 1, 3, 1)
-                set_px(bmp, ex, 3, 1)
-                set_px(bmp, ex + 1, 3, 1)
-            else:
-                # Crisp square pip for done
-                set_px(bmp, ex, 2, 1)
-                set_px(bmp, ex, 3, 1)
-
-    # 6. Bottom strip: Either temporary brightness bar OR subtle footer
-    if now < state["dim_overlay_until"]:
-        fill_rect(bmp, 0, 53, OLED_WIDTH, 11, 0)
-        pct = int(round(state["brightness"] * 100))
-        draw_text_3x5(bmp, "DIM", 3, 56, val=1)
-        bar_x = 19
-        bar_w = 82
-        fill_rect(bmp, bar_x, 56, bar_w, 5, 0)
-        # Bar outline
-        draw_line(bmp, bar_x, 55, bar_x + bar_w, 55, 1)
-        draw_line(bmp, bar_x, 61, bar_x + bar_w, 61, 1)
-        draw_line(bmp, bar_x, 55, bar_x, 61, 1)
-        draw_line(bmp, bar_x + bar_w, 55, bar_x + bar_w, 61, 1)
-        filled = int((bar_w - 2) * state["brightness"])
-        if filled > 0:
-            fill_rect(bmp, bar_x + 1, 56, filled, 5, 1)
-        draw_text_3x5(bmp, f"{pct:3d}%", 105, 56, val=1)
-    else:
-        # Quiet bottom status line (shows peak & dim %)
-        peak = max(hist) if hist else 0
-        draw_text_3x5(bmp, f"MAX:{peak:02d}", 44, 56, val=1)
-        pct = int(round(state["brightness"] * 100))
-        draw_text_3x5(bmp, f"{pct:3d}%", 104, 56, val=1)
-
+        render_home(bmp, state, now)
     display.refresh()
 
 
@@ -407,14 +481,11 @@ def scale_rgb(rgb, factor):
 
 
 def update_leds(strip, board_led, enc_led, state, now):
-    bri = state["brightness"]
-    if state["dnd"] or state["standby"]:
-        bri *= 0.12
+    strip.fill((0, 0, 0))
 
-    # Brief bright confirmation flash when user hits Clear
-    if now < state["clear_flash_until"]:
-        c = scale_rgb(COLOR_CLEAR_FLASH, max(0.25, bri))
-        strip.fill((0, 0, 0))
+    # Brief flash to confirm a knob press
+    if now < state["press_flash_until"]:
+        c = scale_rgb(COLOR_PRESS_FLASH, BRIGHTNESS)
         for i in LEFT_DOME_LEDS + RIGHT_DOME_LEDS:
             strip[i] = c
         strip.show()
@@ -423,42 +494,37 @@ def update_leds(strip, board_led, enc_led, state, now):
             enc_led[0] = c
         return
 
-    strip.fill((0, 0, 0))
+    s = state["sessions"] or {}
+    live = not state["muted"]
 
-    # Left Dome ("NEEDS YOU"): alternating 2-LED rotary sweep inside fluted dome
-    if state["needs_you"] > 0 and not state["dnd"]:
+    # Left Dome ("NEEDS YOU"): outer and center LEDs pulse in alternation
+    if live and s.get("needs_you", 0) > 0:
         wave_a = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(now * 6.0))
         wave_b = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(now * 6.0 + math.pi))
-        left_a = scale_rgb(COLOR_NEEDS_YOU, bri * wave_a)
-        left_b = scale_rgb(COLOR_NEEDS_YOU, bri * wave_b)
-        strip[LEFT_DOME_LEDS[0]] = left_a
-        strip[LEFT_DOME_LEDS[1]] = left_b
+        left_a = scale_rgb(COLOR_NEEDS_YOU, BRIGHTNESS * wave_a)
+        left_b = scale_rgb(COLOR_NEEDS_YOU, BRIGHTNESS * wave_b)
+        for n, i in enumerate(LEFT_DOME_LEDS):
+            strip[i] = left_a if n % 2 == 0 else left_b
         board_led[0] = left_a
     else:
-        # Subtle breathing teal idle hint ONLY on Feather PCB LED while running
-        if state["inflight"] > 0 and not state["standby"] and not state["dnd"]:
-            idle_wave = 0.4 + 0.6 * (0.5 + 0.5 * math.sin(now * 1.6))
-            board_led[0] = scale_rgb(COLOR_IDLE_HINT, bri * idle_wave)
-        else:
-            board_led[0] = (0, 0, 0)
+        board_led[0] = (0, 0, 0)
 
-    # Right Dome ("DONE"): calm emerald breathing glow
-    if state["done"] > 0 and not state["dnd"]:
-        done_wave = 0.65 + 0.35 * (0.5 + 0.5 * math.sin(now * 2.2))
-        right_c = scale_rgb(COLOR_DONE, bri * done_wave)
+    # Right Dome ("UNREAD"): calm breathing glow
+    if live and s.get("unread", 0) > 0:
+        wave = 0.65 + 0.35 * (0.5 + 0.5 * math.sin(now * 2.2))
+        right_c = scale_rgb(COLOR_UNREAD, BRIGHTNESS * wave)
         for i in RIGHT_DOME_LEDS:
             strip[i] = right_c
         if enc_led is not None:
             enc_led[0] = right_c
-    else:
-        if enc_led is not None:
-            enc_led[0] = (0, 0, 0)
+    elif enc_led is not None:
+        enc_led[0] = (0, 0, 0)
 
     strip.show()
 
 
 # ==============================================================================
-# USB CDC Data Protocol (Bidirectional NDJSON)
+# USB CDC Data Protocol v2 (Bidirectional NDJSON)
 # ==============================================================================
 def send_event(payload):
     line = (json.dumps(payload) + "\n").encode("utf-8")
@@ -470,72 +536,58 @@ def send_event(payload):
     print("[tx]", line.decode("utf-8").strip())
 
 
-def push_history_sample(state, value):
-    state["history"].append(value)
-    if len(state["history"]) > HISTORY_LEN:
-        state["history"].pop(0)
-    # Age event pips one column left
-    state["events"] = [
-        (age + 1, kind) for (age, kind) in state["events"] if age + 1 < HISTORY_LEN
-    ]
+def _count(v):
+    try:
+        return max(0, int(v))
+    except (ValueError, TypeError):
+        return 0
+
+
+def _num(v):
+    try:
+        return float(v)
+    except (ValueError, TypeError):
+        return None
 
 
 def handle_host_json(msg, state, now):
     if not isinstance(msg, dict):
         return
+    if state["host_seen"] is None:
+        print("[host] Connected")
+    state["host_seen"] = now
 
-    # Any valid packet transitions smoothly from Demo -> Live mode
-    if state["mode"] != "live":
-        state["mode"] = "live"
-        state["events"] = []
-        print("[mode] Switched to LIVE host mode")
+    s = msg.get("sessions")
+    if isinstance(s, dict):
+        cur = state["sessions"] or {"active": 0, "needs_you": 0, "unread": 0}
+        for k in ("active", "needs_you", "unread"):
+            if k in s:
+                cur[k] = _count(s[k])
+        state["sessions"] = cur
 
-    state["last_host_rx"] = now
-    state["standby"] = False
+    budgets = msg.get("budgets")
+    if isinstance(budgets, list):
+        out = []
+        for b in budgets[:MAX_BUDGETS]:
+            if not isinstance(b, dict):
+                continue
+            out.append({
+                "label": str(b.get("label", "?")),
+                "spent": _num(b.get("spent")),
+                "limit": _num(b.get("limit")),
+            })
+        state["budgets"] = out
 
-    if "inflight" in msg:
-        try:
-            state["inflight"] = max(0, int(msg["inflight"]))
-        except (ValueError, TypeError):
-            pass
-
-    # Support either unified "needs_you" or split "approval"/"input"
-    prev_needs = state["needs_you"]
-    if any(k in msg for k in ("needs_you", "approval", "input")):
-        ny = int(bool(msg.get("needs_you", 0))) if isinstance(msg.get("needs_you"), bool) else int(msg.get("needs_you", 0) or 0)
-        ap = int(msg.get("approval", 0) or 0)
-        inp = int(msg.get("input", 0) or 0)
-        state["needs_you"] = max(ny, ap + inp)
-        if state["needs_you"] > prev_needs:
-            state["events"].append((0, "attn"))
-
-    prev_done = state["done"]
-    if "done" in msg:
-        d = msg.get("done", 0)
-        state["done"] = int(bool(d)) if isinstance(d, bool) else max(0, int(d or 0))
-        if state["done"] > prev_done:
-            state["events"].append((0, "done"))
-
-    if "brightness" in msg:
-        try:
-            b = float(msg["brightness"])
-            state["brightness"] = max(MIN_BRIGHTNESS, min(MAX_BRIGHTNESS, b))
-        except (ValueError, TypeError):
-            pass
-
-    if msg.get("clear"):
-        state["needs_you"] = 0
-        state["done"] = 0
-
-    if msg.get("sample"):
-        push_history_sample(state, state["inflight"])
-        state["last_tick"] = now
-    else:
-        # Keep the rightmost live ticker tip up to date immediately
-        state["history"][-1] = state["inflight"]
+    if msg.get("dev_mode") is True:
+        # Reboot once with the CIRCUITPY drive and REPL console (see boot.py)
+        send_event({"event": "rebooting", "mode": "dev"})
+        import microcontroller
+        microcontroller.nvm[0] = 0xA5
+        time.sleep(0.2)
+        microcontroller.reset()
 
     if msg.get("ping"):
-        send_event({"event": "pong", "mode": state["mode"], "brightness": round(state["brightness"], 2)})
+        send_event({"event": "pong"})
 
 
 def poll_usb_data(rx_buf, state, now):
@@ -559,72 +611,45 @@ def poll_usb_data(rx_buf, state, now):
             handle_host_json(msg, state, now)
             dirty = True
         except Exception as exc:
-            print("[rx-err]", exc, line)
-    # Prevent unbounded buffer growth on garbage input
-    if len(rx_buf) > 512:
+            print("[rx-err]", exc, line[:80])
+    # Drop runaway garbage
+    if len(rx_buf) > 2048:
         rx_buf = b""
     return rx_buf, dirty
 
 
 # ==============================================================================
-# Standalone Demo Pattern (Runs Until First Live Packet Arrives)
-# ==============================================================================
-DEMO_WAVE = (1, 1, 2, 3, 4, 4, 5, 6, 5, 4, 3, 4, 5, 4, 2, 1, 2, 3, 4)
-
-
-def step_demo(state, now):
-    idx = state["demo_step"] % len(DEMO_WAVE)
-    state["demo_step"] += 1
-    val = DEMO_WAVE[idx]
-    state["inflight"] = val
-    push_history_sample(state, val)
-
-    # Periodically demonstrate Needs You and Done bulbs
-    if idx == 5 and state["needs_you"] == 0:
-        state["needs_you"] = 1
-        state["events"].append((0, "attn"))
-    elif idx == 11 and state["done"] == 0:
-        state["done"] = 1
-        state["events"].append((0, "done"))
-
-
-# ==============================================================================
 # Main Loop
 # ==============================================================================
+def new_state():
+    return {
+        "page": 0,
+        "sessions": None,      # None until the host sends counts
+        "budgets": [],
+        "host_seen": None,     # monotonic time of the last host line
+        "muted": False,
+        "press_flash_until": 0.0,
+    }
+
+
 def main():
-    print(f"\n=== LLM Deck v{FW_VERSION} ===")
+    print("\n=== %s v%s (proto %d) ===" % (DEVICE_NAME, FW_VERSION, PROTO_VERSION))
     i2c = board.STEMMA_I2C()
     found = scan_i2c(i2c)
-    print("[i2c]  Found devices:", [f"0x{a:02X}" for a in found])
+    print("[i2c]  Found devices:", ["0x%02X" % a for a in found])
 
     display, bmp = init_oled(i2c, found)
     _ss, enc, enc_btn, enc_led = init_encoder(i2c, found)
     _ext_pwr, strip, board_led = init_leds()
 
-    state = {
-        "mode": "demo",          # "demo" until first USB JSON packet -> "live"
-        "inflight": 3,
-        "needs_you": 1,          # Start with both alarms lit so bench test is instant!
-        "done": 1,
-        "dnd": False,
-        "standby": False,
-        "brightness": DEFAULT_BRIGHTNESS,
-        "history": [1, 1, 2, 2, 3, 4, 3, 2, 3, 4, 5, 4, 3, 4, 5, 4, 3, 3]
-        + [2, 3, 4, 4, 3, 2, 3, 4, 5, 4, 3, 4, 5, 4, 3, 3, 4, 3, 3, 3],
-        "events": [(12, "attn"), (4, "done")],
-        "demo_step": 0,
-        "last_tick": time.monotonic(),
-        "last_host_rx": time.monotonic(),
-        "dim_overlay_until": 0.0,
-        "clear_flash_until": 0.0,
-    }
+    state = new_state()
 
     if display is not None:
-        display.brightness = state["brightness"]
+        display.brightness = BRIGHTNESS
         render_splash(display, bmp)
-        time.sleep(0.9)
+        time.sleep(getattr(brand, "SPLASH_SECONDS", 0.9))
 
-    send_event({"event": "ready", "fw": FW_VERSION, "mode": state["mode"]})
+    send_event({"event": "ready", "fw": FW_VERSION, "proto": PROTO_VERSION, "pages": list(PAGES)})
 
     last_enc_pos = enc.position if enc is not None else 0
     btn_pressed = False
@@ -637,30 +662,22 @@ def main():
     while True:
         now = time.monotonic()
 
-        # 1. Poll USB-C WebSerial JSON input
+        # 1. Host updates
         rx_buf, rx_dirty = poll_usb_data(rx_buf, state, now)
         if rx_dirty:
             oled_dirty = True
-            if display is not None:
-                display.brightness = state["brightness"]
 
-        # 2. Poll Rotary Encoder twist (Brightness Dimmer)
+        # 2. Knob twist: rotate pages
         if enc is not None:
             pos = enc.position
             if pos != last_enc_pos:
-                delta = pos - last_enc_pos
+                step = 1 if pos > last_enc_pos else -1
                 last_enc_pos = pos
-                # Flip sign here if clockwise decreases on your knob orientation
-                new_bri = state["brightness"] + (delta * BRIGHTNESS_STEP)
-                state["brightness"] = max(MIN_BRIGHTNESS, min(MAX_BRIGHTNESS, new_bri))
-                state["dnd"] = False
-                state["dim_overlay_until"] = now + DIM_OVERLAY_SECONDS
-                if display is not None:
-                    display.brightness = state["brightness"]
+                state["page"] = (state["page"] + step) % len(PAGES)
                 oled_dirty = True
-                print(f"[dim]  brightness={int(round(state['brightness'] * 100))}%")
+                send_event({"event": "page", "page": PAGES[state["page"]]})
 
-        # 3. Poll Rotary Encoder push button (Short = Clear Flags, Long = DND Toggle)
+        # 3. Knob button: short = open a NEEDS YOU session, long = mute toggle
         if enc_btn is not None:
             is_down = not enc_btn.value  # Active low
             if is_down and not btn_pressed:
@@ -668,47 +685,22 @@ def main():
                 btn_down_at = now
                 long_press_fired = False
             elif is_down and btn_pressed and not long_press_fired:
-                if (now - btn_down_at) >= 0.7:
+                if (now - btn_down_at) >= LONG_PRESS_SECONDS:
                     long_press_fired = True
-                    state["dnd"] = not state["dnd"]
+                    state["muted"] = not state["muted"]
                     oled_dirty = True
-                    send_event({"event": "dnd", "enabled": state["dnd"]})
-                    print(f"[btn]  DND={'ON' if state['dnd'] else 'OFF'}")
+                    send_event({"event": "mute", "enabled": state["muted"]})
             elif not is_down and btn_pressed:
                 btn_pressed = False
                 if not long_press_fired:
-                    # Short press: CLEAR current alarm flags
-                    state["dnd"] = False
-                    state["needs_you"] = 0
-                    state["done"] = 0
-                    state["clear_flash_until"] = now + 0.18
-                    oled_dirty = True
-                    send_event({
-                        "event": "clear",
-                        "brightness": round(state["brightness"], 2),
-                    })
+                    state["press_flash_until"] = now + 0.15
+                    s = state["sessions"] or {}
+                    send_event({"event": "open_needs_you", "needs_you": s.get("needs_you", 0)})
 
-        # 4. Rolling stock-ticker sample clock
-        tick_period = DEMO_TICK_SECONDS if state["mode"] == "demo" else LIVE_TICK_SECONDS
-        if (now - state["last_tick"]) >= tick_period:
-            state["last_tick"] = now
-            if state["mode"] == "demo":
-                step_demo(state, now)
-            else:
-                push_history_sample(state, state["inflight"])
-            oled_dirty = True
-
-        # 5. Host disconnect / sleep standby guard (Live mode only)
-        if state["mode"] == "live" and not state["standby"]:
-            if (now - state["last_host_rx"]) > HOST_TIMEOUT_SECONDS:
-                state["standby"] = True
-                oled_dirty = True
-                print("[live] Host quiet >90s -> dimming to standby")
-
-        # 6. Update LEDs at smooth ~30 Hz for rotary beacon & breathing animations
+        # 4. LEDs at ~30 Hz
         update_leds(strip, board_led, enc_led, state, now)
 
-        # 7. Refresh OLED at ~6 Hz (for blinking cursor & [!] pill) or immediately when dirty
+        # 5. OLED at ~6 Hz (flashing NEED YOU) or immediately when dirty
         if oled_dirty or (now - last_oled_render) >= 0.18:
             render_oled(display, bmp, state, now)
             last_oled_render = now
@@ -717,4 +709,5 @@ def main():
         time.sleep(0.03)
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -10,7 +10,8 @@ Runs once on hard power-up / USB plug-in (soft reload does NOT re-run boot.py).
 - Before plugging into a corporate laptop that blocks USB flash drives, flip
   WORK_STEALTH_MODE = True and power-cycle at home.
 
-Three-layer recovery when WORK_STEALTH_MODE = True:
+Recovery when WORK_STEALTH_MODE = True:
+  0. From the host, send {"dev_mode": true} on the data port -> reboots once with CIRCUITPY.
   1. Hold the rotary encoder knob pressed while plugging USB-C in -> mounts CIRCUITPY.
   2. Double-tap RESET during the yellow LED flash -> CircuitPython Safe Mode mounts CIRCUITPY.
   3. Hold BOOT + tap RESET -> RP2040 silicon ROM bootloader mounts RPI-RP2.
@@ -18,6 +19,7 @@ Three-layer recovery when WORK_STEALTH_MODE = True:
 
 import time
 import board
+import microcontroller
 import busio
 import storage
 import usb_cdc
@@ -25,7 +27,12 @@ import usb_hid
 import usb_midi
 
 # Flip to True before taking the gadget to a work laptop that blocks USB drives.
-WORK_STEALTH_MODE = False
+WORK_STEALTH_MODE = True
+
+# One-shot "dev mode on next boot" flag, set by code.py when the host sends
+# {"dev_mode": true} on the data port. Lets you get CIRCUITPY back without the knob.
+_DEV_FLAG_ADDR = 0
+_DEV_FLAG = 0xA5
 
 # Adafruit I2C QT Rotary Encoder (PID 5880) default address & Seesaw GPIO regs
 ENCODER_I2C_ADDR = 0x36
@@ -76,7 +83,17 @@ def _is_encoder_button_held() -> bool:
             i2c.deinit()
 
 
-recovery_requested = _is_encoder_button_held() if WORK_STEALTH_MODE else True
+def _dev_flag_set() -> bool:
+    try:
+        if microcontroller.nvm[_DEV_FLAG_ADDR] == _DEV_FLAG:
+            microcontroller.nvm[_DEV_FLAG_ADDR] = 0  # One boot only
+            return True
+    except Exception:
+        pass
+    return False
+
+
+recovery_requested = (_dev_flag_set() or _is_encoder_button_held()) if WORK_STEALTH_MODE else True
 
 if WORK_STEALTH_MODE and not recovery_requested:
     # Work-safe mode: NO USB flash drive, NO keyboard HID, NO MIDI — ONLY usb_cdc.data

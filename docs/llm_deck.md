@@ -1,10 +1,11 @@
 # LLM Deck (Concept B)
 
-USB-C desktop status companion for an Electron LLM harness app — featuring **two frosted 3D-printed industrial alarm domes** (`Needs You` + `Done`), a **retro `1.3"` `128×64` monochrome OLED 8-bit session counter & scrolling stock-ticker graph**, and a **push-to-clear / twist-to-dim rotary knob**, powered 100% over a single USB-C cable with zero soldering.
+USB-C desktop status companion for an LLM session harness app — featuring **two frosted 3D-printed alarm domes** (`Needs You` + `Unread`), a **`1.3"` `128×64` monochrome OLED with session counts and budget bars**, and a **push/twist knob** (press opens a session that needs you, twist changes page), powered 100% over a single USB-C cable with zero soldering.
 
 - **Project handoff (status, next steps, history):** [`docs/projects/llm_deck.md`](projects/llm_deck.md)
 - **Firmware folder:** [`firmware/llm_deck/`](../firmware/llm_deck/)
 - **Target Board:** `Adafruit RP2040 Prop-Maker Feather` (`PID 5768`, CircuitPython board ID `adafruit_feather_rp2040_prop_maker`)
+- **Firmware protocol:** v2 (sessions + budgets, knob opens a Needs You session). Host client: [`firmware/llm_deck/deck_client.py`](../firmware/llm_deck/deck_client.py)
 - **Companion CAD models (v3.2):** [`models/llm_deck_*.py`](../models/) (Matte Black PLA/PETG wedge + `PETG Translucent Clear` twist-lock Fresnel domes + 3D-printed knurled encoder knob), verified by [`models/llm_deck_assembly.py`](../models/llm_deck_assembly.py)
 - **Status:** `[/]` Electronics bench bring-up (OLED + rotary encoder + Prop-Maker Feather) verified; v3.2 enclosure designed and simulated, not yet printed. See [Enclosure v3.2](#5-enclosure-v32).
 
@@ -17,10 +18,10 @@ USB-C desktop status companion for an Electron LLM harness app — featuring **t
 | Qty | Vendor / Part ID | Part | Role |
 | :---: | --- | --- | --- |
 | 1 | Adafruit **`PID 5768`** *(DigiKey)* | RP2040 Prop-Maker Feather | MCU brain, USB-C WebSerial data + power, onboard `5V/NEO/GND` screw terminal w/ level shifter |
-| 1 | Adafruit **`PID 938`** *(DigiKey)* | Monochrome `1.3"` `128×64` OLED (STEMMA QT, SSD1306) | Chunky 8-bit in-flight counter + scrolling stock-ticker line graph *(optional amber Kapton/gel tint behind bezel)* |
-| 1 | Adafruit **`PID 5880`** *(DigiKey)* | I2C QT Rotary Encoder — **Pre-Soldered** | Push = Clear Flags, Twist = Brightness Dimmer (`5%–100%`), built-in RGB NeoPixel |
+| 1 | Adafruit **`PID 938`** *(DigiKey)* | Monochrome `1.3"` `128×64` OLED (STEMMA QT, SSD1306) | Home page (active / needs you / unread counts) and usage page (budget bars) |
+| 1 | Adafruit **`PID 5880`** *(DigiKey)* | I2C QT Rotary Encoder — **Pre-Soldered** | Push = open a Needs You session, hold = mute, twist = change page, built-in RGB NeoPixel |
 | 2 | Adafruit **`PID 4399`** *(DigiKey)* | `50 mm` STEMMA QT / Qwiic JST-SH 4-pin Cable | Daisy-chains `Feather → OLED → Rotary Encoder` |
-| 1 | Amazon **`B088BRY2SH`** | BTF-LIGHTING WS2812B ECO `5V` `60 LEDs/m` `1m` `IP30` (Black PCB) | Cut an **8-LED continuous strip (`~133 mm`)**, keeping the cable end: LED `0` = spare, bent down the left wall, always dark; `1–2` = Left Dome (`Needs You`), `3–5` = dark behind bezel, `6–7` = Right Dome (`Done`) |
+| 1 | Amazon **`B088BRY2SH`** | BTF-LIGHTING WS2812B ECO `5V` `60 LEDs/m` `1m` `IP30` (Black PCB) | Continuous strip, cable end on the left. As assembled (mapped with a color test 2026-12-17): LEDs `3–5` (0-based) = Left Dome (`Needs You`), `9–11` = Right Dome (`Unread`), all others dark |
 
 ---
 
@@ -33,7 +34,7 @@ flowchart LR
     MCU <-->|"STEMMA QT #1 (50 mm)"| OLED["1.3&quot; 128x64 OLED<br/>(PID 938 · SSD1306)<br/>I2C 0x3D / 0x3C"]
     OLED <-->|"STEMMA QT #2 (50 mm)"| ENC["I2C QT Rotary Encoder<br/>(PID 5880 · Seesaw)<br/>I2C 0x36"]
 
-    MCU -->|"Screw Terminal<br/>5V / NEO / GND<br/>(Pre-wired strip leads)"| STRIP["8-LED Uncut WS2812B Strip<br/>0: Dark spare (bent down left wall)<br/>1-2: Left Dome (Needs You)<br/>3-5: Dark Spacer<br/>6-7: Right Dome (Done)"]
+    MCU -->|"Screw Terminal<br/>5V / NEO / GND<br/>(Pre-wired strip leads)"| STRIP["WS2812B Strip<br/>3-5: Left Dome (Needs You)<br/>9-11: Right Dome (Unread)<br/>others: dark"]
 ```
 
 ### I2C Bus Address Map (Zero Conflicts)
@@ -65,23 +66,32 @@ Corporate DLP policies block **USB Mass Storage Class (`0x08`)**. Once bench tes
 
 Newline-delimited JSON over `usb_cdc.data` (115200 nominal baud; USB CDC runs at native USB speed):
 
+Protocol v2. Every line is a partial update; send only what changed. Reference host client: [`firmware/llm_deck/deck_client.py`](../firmware/llm_deck/deck_client.py) (pyserial, cross-platform). Dummy host app: [`mock_host.py`](../firmware/llm_deck/mock_host.py).
+
 ### Host → Deck
 ```json
-{"inflight": 4, "needs_you": 1, "done": 1}
+{"sessions": {"active": 5, "needs_you": 1, "unread": 2}}
+{"budgets": [{"label": "COPILOT", "spent": 18.4, "limit": 39}, {"label": "ANTHROPIC", "spent": 212, "limit": 300}]}
+{"ping": true}
 ```
-- `inflight` *(int `>= 0`)* — Current active sessions (displayed as big 8-bit numeral + appended to the scrolling stock ticker).
-- `needs_you` *(int/bool)* — Lights Left Alarm Dome (`Needs You`, animated amber/red pulse). Optional split fields `approval` and `input` are also accepted (`needs_you = needs_you or approval or input`).
-- `done` *(int/bool)* — Lights Right Alarm Dome (`Done & Unread`, steady emerald green).
-- `sample` *(optional bool)* — Force an immediate ticker graph step on state change (otherwise the ticker samples automatically on a rolling interval, default `30 s` in live mode / `1.8 s` in demo mode).
-- `ping` *(optional bool)* — Keepalive heartbeat without changing counts.
-- **Stale / Sleep Protection:** If the host app stops sending updates/heartbeats for `90 s`, the deck automatically dims down to standby instead of leaving a stale alert glowing overnight.
+- `sessions.active` — sessions currently running. Home page, left.
+- `sessions.needs_you` — sessions waiting on the user (approval or input). Home page, middle, flashing when `> 0`. Lights the left dome (pulsing red).
+- `sessions.unread` — idle sessions with changes the user has not seen. Home page, right. Lights the right dome (breathing green).
+- `budgets` — up to 3 (2 for now: Copilot and Anthropic), shown on the usage page as a bar filling `0–100%` with `$spent/$limit` and the percent. `label` (up to 12 characters, shown uppercase), `spent` and `limit` in dollars. Past `100%` the bar stays full and the percent keeps counting.
+- `ping` — keepalive; the deck answers `{"event": "pong"}`. If nothing arrives for `90 s`, the footer shows `HOST LOST` (lights stay as last set).
 
 ### Deck → Host
 ```json
-{"event": "clear", "brightness": 0.45}
+{"event": "ready", "fw": "0.2.0", "proto": 2, "pages": ["home", "usage"]}
+{"event": "open_needs_you", "needs_you": 1}
+{"event": "page", "page": "usage"}
+{"event": "mute", "enabled": true}
 ```
-- Sent immediately when the user presses the rotary knob (`clear` clears local alarm domes immediately *and* notifies the host app so the app can mark flags/unread state cleared).
-- `{"event": "ready", "fw": "0.1.0", "mode": "demo"}` sent once on boot/connect.
+- `ready` — on boot. Re-send the current state when you see it (`deck_client.py` does this).
+- `open_needs_you` — knob pressed. The host picks which session to open (for example the one that has waited longest). `needs_you` is the count the deck was showing.
+- `page` — knob twisted (pages: `home`, `usage`). Informational.
+- `mute` — knob held `0.7 s`; the deck turns the domes off until held again.
+- Host may also send `{"dev_mode": true}`: the deck answers `{"event": "rebooting", "mode": "dev"}` and reboots once with its `CIRCUITPY` drive (needed in work mode to deploy code).
 
 ---
 

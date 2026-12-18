@@ -1,6 +1,6 @@
 # LLM Deck — CircuitPython Firmware
 
-USB-C status companion for an Electron LLM harness app — retro `1.3"` `128×64` monochrome OLED session counter & scrolling stock ticker, push-to-clear / twist-to-dim rotary knob, and 2 frosted industrial alarm domes (`Needs You` + `Done`).
+USB-C status companion for an LLM session harness app: a `1.3"` `128×64` monochrome OLED with session counts and budget bars, a push/twist knob, and 2 frosted alarm domes (`Needs You` + `Unread`).
 
 - **Design Spec & BOM:** [`docs/llm_deck.md`](../../docs/llm_deck.md)
 - **Target Board:** `Adafruit RP2040 Prop-Maker Feather` (`PID 5768`, CircuitPython board ID `adafruit_feather_rp2040_prop_maker`)
@@ -23,6 +23,8 @@ USB-C status companion for an Electron LLM harness app — retro `1.3"` `128×64
 
 ## Flash & Deploy
 
+> **Optional personal splash:** copy a `brand.py` next to `code.py` on `CIRCUITPY` with `NAME`, `LOGO_W`, `LOGO_H`, `LOGO_ROWS` (and optionally `SPLASH_SECONDS`) to show your own name and 1-bit logo at boot. Format is documented at the top of `code.py`. Keep personal `brand.py` files out of this repo; `deploy` never copies or overwrites it.
+
 1. Hold the tiny **`BOOT`** button on the Prop-Maker Feather while plugging in USB-C (or hold `BOOT`, tap `RESET`, release `BOOT`) so `/Volumes/RPI-RP2` mounts.
 2. Flash CircuitPython + install all libraries + copy `boot.py` & `code.py`:
    ```bash
@@ -38,13 +40,15 @@ USB-C status companion for an Electron LLM harness app — retro `1.3"` `128×64
 
 ## Testing Live USB Messages from Your Mac
 
-1. **Immediate Demo Mode (no host script needed):**
-   - Right after boot, the OLED displays a live demo session ticker (`DEMO`), both alarm LEDs glow, **twisting the knob** smoothly dims both the OLED and LEDs (showing a `DIM` bar), and **pushing the knob** clears both alarms with a white confirmation flash.
-2. **Test Bidirectional USB JSON (`mock_host.py`):**
+1. **Without a host:** after the boot splash the home page shows `--` counts and `NO HOST`, and the domes stay dark.
+2. **Dummy host app (`mock_host.py`):** fake sessions and spend, cross-platform (macOS, Windows, Linux):
    ```bash
-   uv run python firmware/llm_deck/mock_host.py
+   uv run firmware/llm_deck/mock_host.py              # uv installs pyserial for it
+   uv run firmware/llm_deck/mock_host.py --speed 3 --budgets "COPILOT,ANTHROPIC"
    ```
-   - Press `+` / `-` or `0`–`9` to change in-flight sessions, `a` to trigger **Needs You**, `d` to trigger **Done**, `s` to step the ticker, and press the **physical rotary knob** to watch `RX <- {"event": "clear", ...}` arrive in your terminal!
+   - Counts change every few seconds and the domes follow them. **Press the knob** to "open" the session that has waited longest for you; **twist** to switch between the home and usage pages.
+3. **Writing the real host app:** copy [`deck_client.py`](deck_client.py) (needs only `pyserial`). It finds the deck, reconnects after unplug or reboot, re-sends the latest state, and calls you back on knob events. The protocol is in [`docs/llm_deck.md`](../../docs/llm_deck.md#4-bidirectional-usb-json-protocol-ndjson).
+4. **Preview the screens without hardware:** `uv run python firmware/llm_deck/preview_oled.py` writes PNGs to `renders/`.
 3. **Optional Debug REPL Console:**
    ```bash
    # Use the first (lower-numbered) tty.usbmodem* port for print() logs
@@ -60,4 +64,5 @@ When ready to bring the gadget to your work laptop:
 1. Open [`boot.py`](boot.py) and change `WORK_STEALTH_MODE = False` → `WORK_STEALTH_MODE = True`.
 2. Deploy once at home (`uv run python tools/flash_circuitpython.py deploy firmware/llm_deck`), then **unplug and replug USB-C**.
 3. Verify `/Volumes/CIRCUITPY` no longer mounts while `mock_host.py` still connects cleanly.
-4. **To edit code later at home:** Hold the **rotary knob pushed in** while plugging USB-C in (or double-tap `RESET` for Safe Mode, or `BOOT + RESET` for `RPI-RP2`).
+   - In this mode the deck enumerates as **one USB serial (CDC) port only**: no mass storage, keyboard (HID) or MIDI. macOS, Windows 10/11 and Linux use built-in drivers, nothing to install. Endpoint-control software that blocks *all* unknown USB devices can still block it; that is a company policy question, not a driver one.
+4. **To edit code later at home:** send `{"dev_mode": true}` on the data port (reboots once with CIRCUITPY; verified 2026-12-17), or hold the **rotary knob pushed in** while plugging USB-C in (or double-tap `RESET` for Safe Mode, or `BOOT + RESET` for `RPI-RP2`).

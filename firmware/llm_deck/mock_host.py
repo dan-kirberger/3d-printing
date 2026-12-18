@@ -1,191 +1,202 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["pyserial>=3.5"]
+# ///
 """
-Local Host Simulator (stdlib-only, zero pyserial required on macOS/Linux).
+Dummy host app for the LLM Deck (protocol v2): a fake LLM session harness that
+drives the deck with made-up sessions and spend, and reacts to the knob.
 
-Talks NDJSON to the LLM Deck over CircuitPython's dedicated
-`usb_cdc.data` serial port so you can test live updates and physical knob
-`{"event":"clear"}` callbacks before wiring into the Electron app.
+  uv run firmware/llm_deck/mock_host.py
+  uv run firmware/llm_deck/mock_host.py --sessions 10 --speed 3
+  uv run firmware/llm_deck/mock_host.py --budgets "COPILOT,ANTHROPIC"
+  uv run firmware/llm_deck/mock_host.py --port /dev/cu.usbmodem103   # or COM5
 
-Examples:
-  # Interactive desk tester (auto-selects usb_cdc.data port)
-  uv run python firmware/llm_deck/mock_host.py
+What it does:
+  - Runs N fake sessions that move between running, needs-you, unread and idle.
+  - Pushes the counts to the deck whenever they change.
+  - Burns fake spend into up to 3 budgets over a pretend month and pushes the totals.
+  - Knob press ({"event":"open_needs_you"}): "opens" the session that has waited
+    longest for you and sets it running again.
+  - Logs page changes and mute toggles.
 
-  # One-shot state push
-  uv run python firmware/llm_deck/mock_host.py --inflight 4 --needs-you 1 --done 0
-
-  # Explicit serial port override
-  uv run python firmware/llm_deck/mock_host.py --port /dev/cu.usbmodem14203
+Ctrl+C to quit. Works on macOS, Windows and Linux (uses deck_client.py + pyserial).
 """
 
 from __future__ import annotations
 
 import argparse
-import glob
-import json
-import os
-import select
+import random
 import sys
-import termios
+import threading
 import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from deck_client import DeckClient  # noqa: E402
+
+TASKS = (
+    "refactor-auth", "fix-flaky-test", "docs-sweep", "api-pagination", "bump-deps",
+    "perf-profiler", "migrate-db", "lint-cleanup", "oauth-callback", "cache-layer",
+    "ci-matrix", "error-pages", "feature-flags", "search-index", "upload-retry",
+)
+
+RUNNING, NEEDS_YOU, UNREAD, IDLE = "running", "needs_you", "unread", "idle"
 
 
-def find_data_port() -> str | None:
-    """
-    On macOS with usb_cdc.enable(console=True, data=True), CircuitPython exposes
-    two /dev/cu.usbmodem* ports: the first is REPL console and the second (higher
-    numbered) is usb_cdc.data. In stealth mode (console=False), only data exists.
-    Picking the last sorted port works in both modes.
-    """
-    ports = sorted(glob.glob("/dev/cu.usbmodem*") + glob.glob("/dev/ttyACM*"))
-    return ports[-1] if ports else None
+@dataclass
+class Session:
+    name: str
+    status: str = IDLE
+    since: float = field(default_factory=time.monotonic)
+
+    def set(self, status: str) -> None:
+        self.status = status
+        self.since = time.monotonic()
 
 
-def open_serial_raw(port_path: str) -> int:
-    fd = os.open(port_path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
-    attrs = termios.tcgetattr(fd)
-    # 115200 8N1 raw mode (no echo, no canonical line buffering, no CR/LF mangling)
-    attrs[0] = 0  # iflag
-    attrs[1] = 0  # oflag
-    attrs[2] = termios.CS8 | termios.CREAD | termios.CLOCAL  # cflag
-    attrs[3] = 0  # lflag
-    attrs[4] = termios.B115200
-    attrs[5] = termios.B115200
-    attrs[6][termios.VMIN] = 0
-    attrs[6][termios.VTIME] = 0
-    termios.tcsetattr(fd, termios.TCSANOW, attrs)
-    return fd
+@dataclass
+class Budget:
+    label: str
+    limit: float
+    rate: float                     # Spend per running session per simulated day
+    spent: float = 0.0
 
 
-def send_json(fd: int, payload: dict) -> None:
-    line = (json.dumps(payload) + "\n").encode("utf-8")
-    os.write(fd, line)
-    print(f"  TX -> {line.decode('utf-8').strip()}")
+class FakeHarness:
+    def __init__(self, n_sessions: int, labels: list[str], speed: float, rng: random.Random):
+        self.rng = rng
+        self.speed = speed
+        self.lock = threading.Lock()
+        self.sessions = [Session(t) for t in rng.sample(TASKS, min(n_sessions, len(TASKS)))]
+        for s in self.sessions:
+            s.set(rng.choice((RUNNING, RUNNING, NEEDS_YOU, UNREAD, IDLE)))
+        limits = (40.0, 300.0, 25.0)
+        rates = (0.25, 2.2, 0.15)
+        self.budgets = [Budget(lbl, limits[i % 3], rates[i % 3]) for i, lbl in enumerate(labels[:3])]
+        self.day = 0.0                 # Simulated day of a 30-day budget period
+        # Start partway into the month so the bars are partly full
+        for _ in range(12):
+            self._advance_spend(1.0)
 
+    # ---- Simulation ---------------------------------------------------------
+    def counts(self) -> tuple[int, int, int]:
+        st = [s.status for s in self.sessions]
+        return st.count(RUNNING), st.count(NEEDS_YOU), st.count(UNREAD)
 
-def run_interactive(fd: int) -> int:
-    state = {"inflight": 3, "needs_you": 0, "done": 0}
-    print("\n=== Mock Host (Interactive) ===")
-    print("  Commands:")
-    print("    + / -   : Increment / decrement in-flight sessions")
-    print("    0..9    : Set exact in-flight count")
-    print("    a       : Toggle NEEDS YOU alarm (left dome)")
-    print("    d       : Toggle DONE alarm (right dome)")
-    print("    c       : Clear both alarms from host")
-    print("    s       : Force an immediate stock-ticker sample step")
-    print("    p       : Send keepalive ping")
-    print("    q       : Quit\n")
+    def step_sessions(self) -> list[str]:
+        """Randomly move one or two sessions along. Returns log lines."""
+        log = []
+        for s in self.rng.sample(self.sessions, k=min(2, len(self.sessions))):
+            r = self.rng.random()
+            old = s.status
+            if s.status == RUNNING:
+                s.set(NEEDS_YOU if r < 0.2 else UNREAD if r < 0.4 else RUNNING)
+            elif s.status == UNREAD:
+                if r < 0.2:
+                    s.set(IDLE)        # You read it in the app
+                elif r < 0.3:
+                    s.set(RUNNING)     # You replied with a follow-up
+            elif s.status == IDLE and r < 0.6:
+                s.set(RUNNING)         # You started a new task
+            elif s.status == NEEDS_YOU and r < 0.08:
+                s.set(RUNNING)         # You answered it in the app, not via the knob
+            if s.status != old:
+                log.append(f"  {s.name:<16} {old} -> {s.status}")
+        return log
 
-    send_json(fd, state)
-    rx_buf = b""
-    last_heartbeat = time.monotonic()
+    def _advance_spend(self, days: float) -> None:
+        running = max(1, self.counts()[0])
+        self.day += days
+        if self.day >= 30.0:           # New budget period
+            self.day = days
+            for b in self.budgets:
+                b.spent = 0.0
+        for b in self.budgets:
+            b.spent += b.rate * running * days * self.rng.uniform(0.4, 1.6)
 
-    stdin_fd = sys.stdin.fileno()
-    old_tty = termios.tcgetattr(stdin_fd)
-    try:
-        # Put terminal in single-keypress cbreak mode
-        new_tty = termios.tcgetattr(stdin_fd)
-        new_tty[3] &= ~(termios.ICANON | termios.ECHO)
-        termios.tcsetattr(stdin_fd, termios.TCSANOW, new_tty)
+    def step_spend(self) -> None:
+        self._advance_spend(0.5)
 
-        while True:
-            rlist, _, _ = select.select([fd, stdin_fd], [], [], 0.25)
+    def open_needs_you(self) -> str:
+        waiting = [s for s in self.sessions if s.status == NEEDS_YOU]
+        if not waiting:
+            return "  (knob) nothing needs you"
+        s = min(waiting, key=lambda s: s.since)
+        s.set(RUNNING)
+        return f"  (knob) opening '{s.name}' in the app (waited longest) -> running"
 
-            if fd in rlist:
-                try:
-                    data = os.read(fd, 512)
-                except BlockingIOError:
-                    data = b""
-                if data:
-                    rx_buf += data
-                    while b"\n" in rx_buf:
-                        raw, rx_buf = rx_buf.split(b"\n", 1)
-                        text = raw.decode("utf-8", errors="replace").strip()
-                        if text:
-                            print(f"  RX <- {text}")
-                            try:
-                                ev = json.loads(text)
-                                if ev.get("event") == "clear":
-                                    state["needs_you"] = 0
-                                    state["done"] = 0
-                                    print("        (synced local mock state: flags cleared!)")
-                            except json.JSONDecodeError:
-                                pass
-
-            if stdin_fd in rlist:
-                ch = os.read(stdin_fd, 1).decode("utf-8", errors="ignore")
-                if ch in ("q", "\x03"):
-                    print("\nBye!")
-                    return 0
-                elif ch in ("+", "="):
-                    state["inflight"] = min(99, state["inflight"] + 1)
-                    send_json(fd, state)
-                elif ch in ("-", "_"):
-                    state["inflight"] = max(0, state["inflight"] - 1)
-                    send_json(fd, state)
-                elif ch.isdigit():
-                    state["inflight"] = int(ch)
-                    send_json(fd, state)
-                elif ch.lower() == "a":
-                    state["needs_you"] = 0 if state["needs_you"] else 1
-                    send_json(fd, state)
-                elif ch.lower() == "d":
-                    state["done"] = 0 if state["done"] else 1
-                    send_json(fd, state)
-                elif ch.lower() == "c":
-                    state["needs_you"] = 0
-                    state["done"] = 0
-                    send_json(fd, {**state, "clear": True})
-                elif ch.lower() == "s":
-                    send_json(fd, {**state, "sample": True})
-                elif ch.lower() == "p":
-                    send_json(fd, {"ping": True})
-
-            # Send gentle heartbeat every 20s so live mode stays awake
-            now = time.monotonic()
-            if (now - last_heartbeat) >= 20.0:
-                last_heartbeat = now
-                send_json(fd, {"ping": True})
-    finally:
-        termios.tcsetattr(stdin_fd, termios.TCSANOW, old_tty)
+    def budget_payload(self) -> list[dict]:
+        return [
+            {"label": b.label, "spent": round(b.spent, 2), "limit": b.limit}
+            for b in self.budgets
+        ]
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Mock host for LLM Deck")
-    parser.add_argument("--port", default=None, help="Serial port path (auto-detects usb_cdc.data by default)")
-    parser.add_argument("--inflight", type=int, default=None, help="One-shot in-flight session count")
-    parser.add_argument("--needs-you", type=int, default=None, help="One-shot needs_you flag (0 or 1+)")
-    parser.add_argument("--done", type=int, default=None, help="One-shot done flag (0 or 1+)")
-    parser.add_argument("--sample", action="store_true", help="Force immediate ticker step (one-shot)")
-    args = parser.parse_args()
+    ap = argparse.ArgumentParser(description="Dummy host app for the LLM Deck")
+    ap.add_argument("--port", default=None, help="Serial port (auto-detected by default)")
+    ap.add_argument("--sessions", type=int, default=8, help="Number of fake sessions")
+    ap.add_argument("--budgets", default="COPILOT,ANTHROPIC",
+                    help="Comma-separated budget labels, up to 3")
+    ap.add_argument("--speed", type=float, default=1.0, help="Simulation speed multiplier")
+    ap.add_argument("--seed", type=int, default=None)
+    args = ap.parse_args()
 
-    port = args.port or find_data_port()
-    if not port:
-        ports = sorted(glob.glob("/dev/cu.usbmodem*"))
-        print("ERROR: No USB serial port found. Plug in the Prop-Maker Feather via USB-C.")
-        if ports:
-            print("Detected ports:", ports)
-        return 1
+    rng = random.Random(args.seed)
+    labels = [s.strip().upper() for s in args.budgets.split(",") if s.strip()]
+    sim = FakeHarness(args.sessions, labels, args.speed, rng)
 
-    print(f"Connecting to LLM Deck on {port} ...")
-    fd = open_serial_raw(port)
+    def push_counts() -> None:
+        a, n, u = sim.counts()
+        deck.set_sessions(active=a, needs_you=n, unread=u)
+        print(f"  -> active={a} needs_you={n} unread={u}")
+
+    def on_event(ev: dict) -> None:
+        kind = ev.get("event")
+        with sim.lock:
+            if kind == "open_needs_you":
+                print(sim.open_needs_you())
+                push_counts()
+            elif kind == "page":
+                print(f"  (knob) page -> {ev.get('page')}")
+            elif kind == "mute":
+                print(f"  (knob) mute {'ON' if ev.get('enabled') else 'OFF'}")
+            elif kind == "ready":
+                print(f"  deck ready: fw {ev.get('fw')} proto {ev.get('proto')} pages {ev.get('pages')}")
+
+    deck = DeckClient(on_event=on_event, port=args.port)
+    print("Dummy host: looking for the deck (Ctrl+C to quit)...")
+    with sim.lock:
+        push_counts()                       # Remembered, sent on connect
+        deck.set_budgets(sim.budget_payload())
+    deck.start()
+
+    session_every = 4.0 / args.speed
+    spend_every = 3.0 / args.speed
+    next_session = time.monotonic() + session_every
+    next_spend = time.monotonic() + spend_every
     try:
-        one_shot = any(v is not None for v in (args.inflight, args.needs_you, args.done)) or args.sample
-        if one_shot:
-            payload: dict = {}
-            if args.inflight is not None:
-                payload["inflight"] = args.inflight
-            if args.needs_you is not None:
-                payload["needs_you"] = args.needs_you
-            if args.done is not None:
-                payload["done"] = args.done
-            if args.sample:
-                payload["sample"] = True
-            send_json(fd, payload)
-            time.sleep(0.15)
-            return 0
-        return run_interactive(fd)
+        while True:
+            time.sleep(0.1)
+            now = time.monotonic()
+            with sim.lock:
+                if now >= next_session:
+                    next_session = now + session_every * rng.uniform(0.6, 1.4)
+                    lines = sim.step_sessions()
+                    if lines:
+                        print("\n".join(lines))
+                        push_counts()
+                if now >= next_spend:
+                    next_spend = now + spend_every
+                    sim.step_spend()
+                    deck.set_budgets(sim.budget_payload())
+    except KeyboardInterrupt:
+        print("\nBye!")
     finally:
-        os.close(fd)
+        deck.stop()
+    return 0
 
 
 if __name__ == "__main__":
