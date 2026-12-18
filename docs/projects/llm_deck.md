@@ -5,24 +5,21 @@ USB-C desk console for an LLM coding app: OLED session counter, two alarm domes 
 > **Note from the author:** this is the generic version. Personalizations (the specific app it connects to, logo, images) live in my private "shared" project, at `D:\t3\shared\` on the Windows machine (also shared with the MacBook as the `t3` folder). Read them there, and keep those names and images out of this repo, including commits, issues, and PRs.
 
 ## Start here
-**As of 2026-12-17:** the v3.2 faceplate, knob, and base are printed and hand-assembled with all three boards and both cables. The LED strip lights up, and the user has taken the jacket off its cable and bared the wires. The shell is not printed; ask about the domes. Firmware work moves to the MacBook next.
+**As of 2026-12-17 (evening):** the deck is assembled with the strip in place and printed domes in an opaque filament (the user is printing new domes). Firmware v0.2.1 (protocol v2) is flashed and was driven by `mock_host.py` on the MacBook. Knob press and twist are coded but **not yet confirmed on hardware** (no one pressed the knob during the test).
 
 **Next steps, in order**
-1. Ask how many LEDs the cut strip has. The user left extra slack and may have more than 8. The far end sits against the right stop, so with `N` LEDs, set these in `firmware/llm_deck/code.py`, deploy, and check them with the case open:
-   - `STRIP_NUM_LEDS = N`, `LEFT_DOME_LEDS = (N - 7, N - 6)`, `RIGHT_DOME_LEDS = (N - 2, N - 1)`
-   - The repo has `N = 8`. The shell has room for one spare LED. Trim extras from the far end, never the cable end.
-2. Print the shell and domes (nothing else needs reprinting), then assemble using section 5 of the reference doc.
-3. Hook up the real app with `firmware/llm_deck/electron_bridge.ts`.
+1. Run `uv run firmware/llm_deck/mock_host.py`, press and twist the knob, and confirm `open_needs_you` / `page` / `mute` events arrive. Check twist direction and whether one detent moves one page.
+2. Re-tune `COLOR_NEEDS_YOU` / `COLOR_UNREAD` once the new domes are printed.
+3. Write the real host app with `firmware/llm_deck/deck_client.py` (Python + pyserial). The personal app name and labels stay in the private share.
+4. Work mode is **on** (`WORK_STEALTH_MODE = True`, flashed 2026-12-17): the deck is one serial port, no drive. To deploy, first send `{"dev_mode": true}` on the data port (or hold the knob while plugging in), then deploy; the next reboot returns to work mode. The user is testing it on the work computer next.
+5. Possible third page: pull request stats (mergeable, has review feedback). Not designed.
 
 **What works today**
-- LED strip on the screw terminal, demo mode: verified on hardware 2026-12-17 with the old 7-LED mapping. The 8-LED mapping has not been flashed.
-- Electronics bench test (Feather, OLED, encoder) over USB: verified on hardware, before the rename. The renamed boot screen has not been flashed.
-- OLED window and pin spacing: verified with the printed `models/llm_deck_oled_test.py` coupon.
-- Enclosure v3.2: front parts printed and assembled (see History). Shell and domes: simulated only.
-
-**In progress**
-- The USB play fix, strip measurements, and 8-LED layout are on branch `fix/llm-deck-usb-play` (PR #19). Check whether it has merged; if not, work from that branch.
-- GitHub checks do not simulate this model. Run the commands below locally after any change.
+- LED map (verified on hardware 2026-12-17 with a per-LED color test): dome LEDs are `3–5` and `9–11` (0-based); the strip is longer than 8. Brightness pinned at 100%.
+- Home and usage pages render in `preview_oled.py`; on hardware the deck accepted counts and budgets from `mock_host.py` with no errors (screen not yet reviewed by the user).
+- Optional private `brand.py` on CIRCUITPY gives a personal boot splash (name + logo); kept in the private share, never in this repo.
+- Recovering the CIRCUITPY drive without opening the case: in work mode send `{"dev_mode": true}` (verified on hardware); in dev mode, if macOS stops showing the drive, run `import microcontroller; microcontroller.reset()` from the REPL console port.
+- Enclosure v3.2: printed and assembled.
 
 ## Files and commands
 | What | Where |
@@ -30,7 +27,7 @@ USB-C desk console for an LLM coding app: OLED session counter, two alarm domes 
 | Every dimension | `models/lib/llm_deck.py` (`CFG`) |
 | Printed parts | `models/llm_deck_{body,base,faceplate,knob,domes}.py` |
 | Assembly and simulation spec | `models/llm_deck_assembly.py` |
-| Firmware, desktop bridge, host simulator | `firmware/llm_deck/` (`mock_host.py` runs on macOS/Linux only) |
+| Firmware, host client, dummy host, screen preview | `firmware/llm_deck/` (`code.py`, `deck_client.py`, `mock_host.py`, `preview_oled.py`) |
 | v1/v2 simulator regression models | `tests/fixtures/llm_deck.py` |
 | Print files and settings | `exports/to_print/llm_deck_v3_2/` (git-ignored) |
 | Private images, old renders | Outside the repo, in `D:\t3\shared\` (the `t3` share on the MacBook) |
@@ -52,6 +49,14 @@ Expected simulation result: no failures, and one deliberate warning (the knob pu
 - **Spring feel.** Feather latch, rear detents, and dome twist (`dome_nub_bite`, `0.15 mm`) are calculated only.
 
 ## History
+### Firmware 0.2.1 — 2026-12-17 — flashed
+- **Changed:** usage page is now one 0–100% bar per budget instead of a spend-vs-pace graph (user: a bar is enough). Two budgets for now, Copilot and Anthropic; the protocol drops `elapsed` and `history`.
+
+### Firmware 0.2.0 — 2026-12-17 — flashed, knob events not yet confirmed
+- **Why:** the deck now serves a harness that runs many sessions, so it shows counts per state instead of one in-flight number.
+- **Changed:** removed the ticker graph and dimmer. Home page shows active / needs you (flashing) / unread; usage page shows up to 3 budget graphs. Knob press asks the host to open a Needs You session, twist changes page, hold mutes. Protocol v2 (partial `sessions` / `budgets` updates). New cross-platform `deck_client.py` and a fake-harness `mock_host.py`.
+- **LEDs (hardware):** domes map to LEDs `3–5` and `9–11`; colors tuned to red `(255, 18, 0)` and deep emerald `(0, 120, 40)` through opaque domes.
+
 ### v3.2 — 2026-12-16 — front parts printed 2026-12-17
 - **Why:** a review of v3.1 found faults the simulator had passed, because the spec never asked about them.
 - **Changed:**

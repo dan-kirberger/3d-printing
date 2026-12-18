@@ -50,22 +50,33 @@ export function registerLlmDeckSerial(ses: Session) {
 // 2. ELECTRON RENDERER / PRELOAD CLIENT (e.g. llmDeckClient.ts)
 // =============================================================================
 
+// Protocol v2: every host line is a partial update (send only what changed).
+export interface LlmDeckSessions {
+  active: number;
+  needs_you: number;
+  unread: number;
+}
+
+export interface LlmDeckBudget {
+  label: string;      // Shown uppercase, up to 12 characters
+  spent: number;      // Dollars spent this period
+  limit: number;      // Dollar budget for the period
+}
+
 export interface LlmDeckState {
-  inflight: number;
-  needs_you?: number | boolean;
-  approval?: number;
-  input?: number;
-  done?: number | boolean;
-  sample?: boolean;
-  clear?: boolean;
+  sessions?: LlmDeckSessions;
+  budgets?: LlmDeckBudget[]; // Up to 3
+  ping?: boolean;
 }
 
 export interface LlmDeckEvent {
-  event: "ready" | "clear" | "dnd" | "pong";
-  brightness?: number;
-  enabled?: boolean;
+  event: "ready" | "open_needs_you" | "page" | "mute" | "pong";
   fw?: string;
-  mode?: string;
+  proto?: number;
+  pages?: string[];
+  page?: string;      // "home" | "usage"
+  enabled?: boolean;  // mute
+  needs_you?: number; // open_needs_you: count the deck was showing
 }
 
 export class LlmDeckClient {
