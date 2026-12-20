@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any
 
 # Bump to rebuild every model after changing what this script writes.
-EXPORT_VERSION = 3
+EXPORT_VERSION = 4
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT = REPO_ROOT / ".cache" / "studio" / "out"
@@ -251,7 +251,22 @@ def _children(shape: Any) -> list[Any]:
     from build123d import Compound
 
     if isinstance(shape, Compound):
-        return list(shape.children or [])
+        kids = list(shape.children or [])
+        loc = getattr(shape, "location", None)
+        if loc is not None and (
+            any(abs(v) > 1e-12 for v in loc.position)
+            or any(abs(v) > 1e-12 for v in loc.orientation)
+        ):
+            out = []
+            for kid in kids:
+                moved = kid.moved(loc)
+                if getattr(kid, "label", "") and not getattr(moved, "label", ""):
+                    moved.label = kid.label
+                if getattr(kid, "color", None) is not None and getattr(moved, "color", None) is None:
+                    moved.color = kid.color
+                out.append(moved)
+            return out
+        return kids
     return []
 
 
@@ -308,15 +323,17 @@ def tube_mesh(points: list[tuple[float, float, float]], radius: float):
     return trimesh.util.concatenate(pieces)
 
 
-def assembly_layers(spec: Any, scene: Any, parts_meta: list[dict[str, Any]], tmpdir: Path) -> dict[str, Any]:
-    """Add the spec's boards and simulated cable routes to the scene; return the simulation summary.
+def assembly_layers(
+    spec: Any, scene: Any, parts_meta: list[dict[str, Any]], tmpdir: Path
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Add the spec's boards and simulated cable routes to the scene; return `(simulation, keyframes)`.
 
     Hardware is placed exactly as the simulator places it (same frame as `build()` for our
     assemblies). Cables come from the simulator's routed polylines, so what you see is what was
     checked. Neither counts towards the printed-part metrics.
     """
     from models.lib.vendor_parts import build_proxy_solid
-    from tools.sim.kinematics import place_shape
+    from tools.sim.kinematics import export_assembly_keyframes, place_shape
     from tools.simulate_assembly import simulate_assembly
 
     for i, hw in enumerate(spec.hardware):
@@ -359,7 +376,9 @@ def assembly_layers(spec: Any, scene: Any, parts_meta: list[dict[str, Any]], tmp
     checks = [{"category": c.category, "name": c.name, "status": c.status.value, "message": c.message}
               for c in report.checks]
     counts = {s: sum(1 for c in checks if c["status"] == s) for s in ("PASS", "WARN", "FAIL", "SKIP")}
-    return {"elapsed_s": round(elapsed, 1), "counts": counts, "checks": checks, "cables": cables}
+    sim_summary = {"elapsed_s": round(elapsed, 1), "counts": counts, "checks": checks, "cables": cables}
+    keyframes = export_assembly_keyframes(spec, report)
+    return sim_summary, keyframes
 
 
 def render_thumbnail(mesh: Any, out_path: Path) -> None:
@@ -418,7 +437,17 @@ def export_model(path: Path, out_dir: Path, rel_path: str) -> dict[str, Any]:
     face_rgb = []
     watertight = True
     winding = True
-    parts = split_parts(shape)
+    spec = getattr(module, "ASSEMBLY_SPEC", None)
+    if spec is not None and getattr(spec, "parts", None):
+        from tools.sim.kinematics import place_shape
+
+        parts = []
+        for ps in spec.parts:
+            placed = place_shape(ps.builder(), ps.final_location, ps.final_rotation_deg)
+            rgb = _rgb(getattr(placed, "color", None)) or _rgb(ps.color)
+            parts.append((ps.id, placed, rgb))
+    else:
+        parts = split_parts(shape)
     multi = len(parts) > 1
 
     with tempfile.TemporaryDirectory() as td:
@@ -445,10 +474,10 @@ def export_model(path: Path, out_dir: Path, rel_path: str) -> dict[str, Any]:
                 parts_meta.append({"name": label, "nodes": nodes, "colors": colors, "kind": "printed"})
 
         simulation = None
-        spec = getattr(module, "ASSEMBLY_SPEC", None)
+        keyframes = None
         if spec is not None:
             try:
-                simulation = assembly_layers(spec, scene, parts_meta, Path(td))
+                simulation, keyframes = assembly_layers(spec, scene, parts_meta, Path(td))
             except Exception as exc:
                 simulation = {"error": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc(limit=8)}
 
@@ -471,6 +500,14 @@ def export_model(path: Path, out_dir: Path, rel_path: str) -> dict[str, Any]:
     scene.export(out_dir / "model.glb")
     render_thumbnail(combined, out_dir / "thumb.png")
     downloads = inspect_part._export_build123d_shape(shape, path.stem, out_dir)
+    files_map: dict[str, str] = {
+        "glb": "model.glb",
+        "thumb": "thumb.png",
+        **{kind: p.name for kind, p in downloads.items()},
+    }
+    if keyframes is not None and keyframes.get("phases"):
+        _write_json(out_dir / "assembly.json", keyframes)
+        files_map["assembly"] = "assembly.json"
 
     return {
         "name": path.stem,
@@ -483,11 +520,7 @@ def export_model(path: Path, out_dir: Path, rel_path: str) -> dict[str, Any]:
         "metrics": metrics,
         "parts": parts_meta,
         "simulation": simulation,
-        "files": {
-            "glb": "model.glb",
-            "thumb": "thumb.png",
-            **{kind: p.name for kind, p in downloads.items()},
-        },
+        "files": files_map,
         "timing_s": {"build": round(t_build, 2), "total": round(time.perf_counter() - t0, 2)},
     }
 

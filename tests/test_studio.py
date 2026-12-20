@@ -219,3 +219,137 @@ def test_only_specced_models_depend_on_the_simulator(tmp_path):
     assert studio_export.declares_assembly_spec(spec_model)
     assert not studio_export.declares_assembly_spec(plain)
     assert any(p.name == "simulate_assembly.py" for p in studio_export.simulator_inputs(REPO))
+
+
+def test_export_assembly_keyframes_bt_gantry():
+    from models.bt_gantry_assembly import ASSEMBLY_SPEC
+    from tools.sim.kinematics import export_assembly_keyframes
+
+    kf = export_assembly_keyframes(ASSEMBLY_SPEC)
+    assert kf["version"] == 1
+    assert set(kf["parts"]) == {"gantry_tray", "gantry_tower"}
+    assert kf["parts"]["gantry_tray"]["steps"] == []
+    assert len(kf["parts"]["gantry_tower"]["steps"]) == 1
+    assert len(kf["phases"]) == 1
+    ph = kf["phases"][0]
+    assert ph["carrier_ids"] == ["gantry_tower"]
+    assert ph["t_start"] == 0.0 and ph["t_end"] == 1.0
+
+
+def test_export_assembly_keyframes_llm_deck():
+    from models.llm_deck_assembly import ASSEMBLY_SPEC
+    from tools.sim.kinematics import export_assembly_keyframes
+
+    kf = export_assembly_keyframes(ASSEMBLY_SPEC)
+    assert kf["version"] == 1
+    assert {"body", "faceplate", "base", "dome_left", "dome_right", "knob"} <= set(kf["parts"])
+    assert {"led_strip", "feather", "oled", "encoder"} <= set(kf["parts"])
+    # Riders attach to their carrier's phase
+    assert kf["parts"]["feather"]["rides_with"] == "base"
+    assert "feather" in kf["parts"]["base"]["riders"]
+    assert set(kf["parts"]["faceplate"]["riders"]) == {"oled", "encoder"}
+    # Four ordered phases: faceplate, base (detent), domes (drop + twist detent), knob
+    assert len(kf["phases"]) == 4
+    assert kf["phases"][0]["part_ids"] == ["faceplate", "oled", "encoder"]
+    assert kf["phases"][1]["part_ids"] == ["base", "feather"]
+    assert kf["phases"][1]["expect_detent"] is True
+    assert kf["phases"][2]["carrier_ids"] == ["dome_left", "dome_right"]
+    assert kf["phases"][2]["expect_detent"] is True
+    assert len(kf["phases"][2]["substeps"]) == 2
+    assert kf["phases"][3]["carrier_ids"] == ["knob"]
+    assert kf["phases"][0]["t_start"] == 0.0
+    assert kf["phases"][-1]["t_end"] == 1.0
+    assert len(kf["cables"]) == 3
+
+
+def test_leaf_shapes_preserves_parent_compound_location():
+    from build123d import Box, Color, Compound, Location
+
+    child = Box(10, 10, 10)
+    child.color = Color(0.2, 0.4, 0.6)
+    moved = Compound(children=[child]).moved(Location((0, -42, 10), (0, 0, 90)))
+    leaves = studio_export.leaf_shapes(moved, None)
+    assert len(leaves) == 1
+    leaf, rgb = leaves[0]
+    bb = leaf.bounding_box()
+    assert (bb.min.Y, bb.max.Y) == pytest.approx((-47.0, -37.0), abs=1e-4)
+    assert (bb.min.Z, bb.max.Z) == pytest.approx((5.0, 15.0), abs=1e-4)
+    assert rgb == pytest.approx((0.2, 0.4, 0.6), abs=1e-3)
+
+
+def test_export_model_glb_matches_cad_bounds_and_assembly_keyframes(tmp_path):
+    """End-to-end exporter parity: GLB mesh bounds match CAD world poses and assembly.json IDs."""
+    import trimesh
+
+    from tools.sim.kinematics import place_shape
+    from tools.validate_models import _load_module
+
+    script = tmp_path / "mini_assembly.py"
+    script.write_text(
+        """
+from build123d import Box, Color, Compound, Location
+from models.lib.assembly_spec import AssemblySpec, InsertionStep, PartSpec
+
+def _build_base():
+    a = Box(20, 20, 6).moved(Location((0, 0, 3)))
+    a.color = Color(0.2, 0.2, 0.2)
+    b = Box(10, 10, 4).moved(Location((0, 0, 8)))
+    b.color = Color(0.5, 0.5, 0.5)
+    return Compound(children=[a, b])
+
+def _build_lid():
+    return Box(20, 20, 4).moved(Location((0, 0, 12)))
+
+ASSEMBLY_SPEC = AssemblySpec(
+    name="mini_assembly",
+    parts=(
+        PartSpec(
+            id="base_unit",
+            builder=_build_base,
+            final_location=(0.0, -30.0, 0.0),
+            insertion_order=0,
+        ),
+        PartSpec(
+            id="top_lid",
+            builder=_build_lid,
+            final_location=(0.0, -30.0, 0.0),
+            insertion_order=1,
+            insertion_path=(
+                InsertionStep(delta=(0.0, 0.0, -25.0), steps=5, label="Lower lid onto base"),
+            ),
+        ),
+    ),
+)
+
+def build():
+    return Compound(children=[
+        _build_base().moved(Location((0, -30, 0))),
+        _build_lid().moved(Location((0, -30, 0))),
+    ])
+""",
+        encoding="utf-8",
+    )
+
+    out_dir = tmp_path / "bundle"
+    meta = studio_export.export_model(script, out_dir, "models/mini_assembly.py")
+    assert meta["status"] == "PASS"
+    assert meta["files"]["assembly"] == "assembly.json"
+
+    asm = json.loads((out_dir / "assembly.json").read_text("utf-8"))
+    meta_part_names = {p["name"] for p in meta["parts"]}
+    assert set(asm["parts"]) <= meta_part_names
+    assert [ph["carrier_ids"] for ph in asm["phases"]] == [["top_lid"]]
+
+    scene = trimesh.load(out_dir / "model.glb")
+    module = _load_module(script)
+    spec = module.ASSEMBLY_SPEC
+    part_nodes = {p["name"]: p["nodes"] for p in meta["parts"]}
+
+    for ps in spec.parts:
+        cad_shape = place_shape(ps.builder(), ps.final_location, ps.final_rotation_deg)
+        cad_bb = cad_shape.bounding_box()
+        meshes = [scene.geometry[n] for n in part_nodes[ps.id]]
+        combined = trimesh.util.concatenate(meshes) if len(meshes) > 1 else meshes[0]
+        lo, hi = combined.bounds
+        assert tuple(lo) == pytest.approx((cad_bb.min.X, cad_bb.min.Y, cad_bb.min.Z), abs=0.1)
+        assert tuple(hi) == pytest.approx((cad_bb.max.X, cad_bb.max.Y, cad_bb.max.Z), abs=0.1)

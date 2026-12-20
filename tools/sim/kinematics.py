@@ -28,6 +28,7 @@ from models.lib.assembly_spec import (
     PartSpec,
     RetentionCheck,
     Vec3,
+    parse_port_ref,
 )
 from models.lib.vendor_parts import build_proxy_solid
 from tools.sim.report import (
@@ -1335,6 +1336,192 @@ def run_actuation(spec: AssemblySpec, report: SimulationReport) -> None:
         report.checks.append(result)
 
 
+def export_assembly_keyframes(
+    spec: AssemblySpec,
+    report: SimulationReport | None = None,
+) -> dict[str, Any]:
+    """Serialize `spec` insertion trajectories and phases into viewer keyframe JSON.
+
+    Produces a normalized timeline (`t` in `[0.0, 1.0]`, where `0.0` is the
+    starting fixture and `1.0` is fully assembled) plus per-part insertion steps
+    (`delta`, `rotation_deg`, `rotation_axis`, `rotation_origin`), `rides_with`
+    links, `expect_detent` / detent click timing, and cable endpoint links.
+    """
+    traj_by_id: dict[str, PartTrajectory] = {}
+    if report is not None:
+        for traj in report.trajectories:
+            traj_by_id[traj.part_id] = traj
+
+    part_ids = {p.id for p in spec.parts}
+    all_bodies: list[PartSpec | HardwareRef] = spec.ordered_bodies()
+
+    # Map carrier_id -> riders that travel with it
+    riders_by_carrier: dict[str, list[str]] = {}
+    for body in all_bodies:
+        if body.rides_with:
+            riders_by_carrier.setdefault(body.rides_with, []).append(body.id)
+
+    def _serialize_steps(path: tuple[InsertionStep, ...]) -> tuple[list[dict[str, Any]], float]:
+        if not path:
+            return [], 0.0
+        raw_travels = [max(step.travel_mm, 1e-6) for step in path]
+        total_travel = sum(step.travel_mm for step in path)
+        # Give short rotary steps a visual floor of 25% of the phase so twists read clearly
+        weights = [max(tr, 0.25 * sum(raw_travels) / len(raw_travels)) for tr in raw_travels]
+        w_sum = sum(weights)
+        out: list[dict[str, Any]] = []
+        cursor = 0.0
+        for step, w in zip(path, weights, strict=True):
+            t0 = cursor / w_sum
+            cursor += w
+            t1 = cursor / w_sum
+            out.append(
+                {
+                    "label": step.label,
+                    "delta": [round(float(c), 4) for c in step.delta],
+                    "rotation_deg": round(float(step.rotation_deg), 4),
+                    "rotation_axis": [round(float(c), 6) for c in step.rotation_axis],
+                    "rotation_origin": [round(float(c), 4) for c in step.rotation_origin],
+                    "travel_mm": round(float(step.travel_mm), 3),
+                    "t_start": round(t0, 6),
+                    "t_end": round(t1, 6),
+                }
+            )
+        return out, total_travel
+
+    parts_out: dict[str, dict[str, Any]] = {}
+    for body in all_bodies:
+        eff_path = spec.effective_insertion_path(body)
+        steps_out, total_travel = _serialize_steps(eff_path)
+        traj = traj_by_id.get(body.id)
+        detent_mm = traj.detent_click_travel_mm if traj is not None else None
+        detent_frac: float | None = None
+        if detent_mm is not None and total_travel > 1e-9:
+            detent_frac = max(0.0, min(1.0, float(detent_mm) / total_travel))
+        elif body.expect_detent and total_travel > 1e-9:
+            detent_frac = 0.9
+
+        parts_out[body.id] = {
+            "id": body.id,
+            "kind": "printed" if body.id in part_ids else "electronics",
+            "insertion_order": int(body.insertion_order),
+            "rides_with": body.rides_with,
+            "riders": riders_by_carrier.get(body.id, []),
+            "expect_detent": bool(body.expect_detent),
+            "total_travel_mm": round(float(total_travel), 3),
+            "detent_travel_mm": None if detent_mm is None else round(float(detent_mm), 3),
+            "detent_fraction": None if detent_frac is None else round(float(detent_frac), 4),
+            "flex_zones": [fz.to_metadata_dict() for fz in body.flex_zones],
+            "steps": steps_out,
+        }
+
+    # Build ordered phases from moving carriers grouped by insertion_order
+    carriers_by_order: dict[int, list[PartSpec | HardwareRef]] = {}
+    for body in all_bodies:
+        if body.rides_with or not body.insertion_path:
+            continue
+        carriers_by_order.setdefault(body.insertion_order, []).append(body)
+
+    raw_phases: list[dict[str, Any]] = []
+    for order in sorted(carriers_by_order):
+        carriers = carriers_by_order[order]
+        primary = carriers[0]
+        phase_part_ids: list[str] = []
+        for c in carriers:
+            phase_part_ids.append(c.id)
+            phase_part_ids.extend(riders_by_carrier.get(c.id, []))
+        primary_steps = parts_out[primary.id]["steps"]
+        # Weight each phase by number of substeps so multi-step phases (drop + twist) breathe
+        weight = max(1.0, float(len(primary_steps)))
+        expect_detent = any(c.expect_detent for c in carriers)
+        detent_fracs = [
+            parts_out[c.id]["detent_fraction"]
+            for c in carriers
+            if parts_out[c.id]["detent_fraction"] is not None
+        ]
+        raw_phases.append(
+            {
+                "order": int(order),
+                "label": primary_steps[0]["label"] if primary_steps else f"Install {primary.id}",
+                "carrier_ids": [c.id for c in carriers],
+                "part_ids": phase_part_ids,
+                "expect_detent": expect_detent,
+                "detent_local_frac": max(detent_fracs) if detent_fracs else None,
+                "primary_steps": primary_steps,
+                "weight": weight,
+            }
+        )
+
+    total_weight = sum(p["weight"] for p in raw_phases) or 1.0
+    phases_out: list[dict[str, Any]] = []
+    seated_t_by_part: dict[str, float] = {
+        bid: 0.0 for bid, pdata in parts_out.items() if not pdata["steps"]
+    }
+    cursor = 0.0
+    for idx, rp in enumerate(raw_phases):
+        t0 = cursor / total_weight
+        cursor += rp["weight"]
+        t1 = cursor / total_weight
+        span = t1 - t0
+        substeps = [
+            {
+                "label": st["label"] or rp["label"],
+                "t_start": round(t0 + st["t_start"] * span, 6),
+                "t_end": round(t0 + st["t_end"] * span, 6),
+            }
+            for st in rp["primary_steps"]
+        ]
+        detent_t = (
+            round(t0 + rp["detent_local_frac"] * span, 6)
+            if rp["detent_local_frac"] is not None
+            else None
+        )
+        for pid in rp["part_ids"]:
+            seated_t_by_part[pid] = t1
+        phases_out.append(
+            {
+                "index": idx,
+                "order": rp["order"],
+                "label": rp["label"],
+                "carrier_ids": rp["carrier_ids"],
+                "part_ids": rp["part_ids"],
+                "expect_detent": rp["expect_detent"],
+                "detent_t": detent_t,
+                "t_start": round(t0, 6),
+                "t_end": round(t1, 6),
+                "substeps": substeps,
+            }
+        )
+
+    cables_out: list[dict[str, Any]] = []
+    for cable in spec.cables:
+        endpoints: list[str] = []
+        for raw_ref in (cable.port_a, cable.port_b):
+            try:
+                hw_id, _ = parse_port_ref(raw_ref)
+                endpoints.append(hw_id)
+            except ValueError:
+                pass
+        visible_t = max((seated_t_by_part.get(ep, 1.0) for ep in endpoints), default=1.0)
+        cables_out.append(
+            {
+                "id": cable.id,
+                "endpoints": endpoints,
+                "visible_from_t": round(float(visible_t), 6),
+            }
+        )
+
+    duration_s = round(max(3.5, sum(p["weight"] for p in raw_phases) * 1.8), 2)
+    return {
+        "version": 1,
+        "name": spec.name,
+        "duration_s": duration_s,
+        "parts": parts_out,
+        "phases": phases_out,
+        "cables": cables_out,
+    }
+
+
 __all__ = [
     "BBOX_OVERLAP_EPS",
     "DETENT_MIN_DEFAULT_MM3",
@@ -1342,6 +1529,7 @@ __all__ = [
     "RIGID_CLASH_THRESHOLD_MM3",
     "SEATED_CLASH_THRESHOLD_MM3",
     "build_world_shapes",
+    "export_assembly_keyframes",
     "intersection_volume",
     "place_shape",
     "run_actuation",
