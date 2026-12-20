@@ -16,7 +16,8 @@ A web app on the Unraid server, reached over Tailscale. It builds every model in
 **What works today**
 - Exporter, API, UI, library uploads (to a scratch folder): **checked locally**, plus `tests/test_studio.py`
 - Docker image on Unraid, Tailscale Serve with identity, LAN port, first build from the managed clone: **verified on Unraid** 2026-12-20
-- Chown of uploads to `nobody:users`, git polling for new commits: **assumed**, not yet checked on Unraid
+- Uploads over Tailscale and from a phone: **verified on Unraid**. Files were owned by `nobody` but mode 644, so the SMB user couldn't delete them. Fixed to 666/777 (checked in the image, not yet on Unraid).
+- Git polling for new commits: **assumed**, not yet checked on Unraid
 
 ## Files and commands
 | What | Where |
@@ -58,4 +59,5 @@ docker build -f studio/Dockerfile -t studio:dev .
 - Container runs as root (Unraid's Tailscale integration expects that, as with gifslop) and chowns what it writes to the share to 99:100.
 
 ## Lessons
+- Files the app writes to an Unraid share need mode 666 (folders 777), not just `nobody:users` ownership. SMB users are mapped to their own Unraid user, so owner-only write bits block renames and deletes from Windows.
 - Headless Chrome won't go narrower than about 500 px, so a 390 px screenshot looks cut off on the right even when the layout is fine. Test phone layouts at 520 px.
