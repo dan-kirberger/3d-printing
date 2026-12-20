@@ -231,8 +231,26 @@ function simulationHtml(sim) {
   </section>`;
 }
 
-function hudHtml() {
-  return `<div class="hud">
+function hudHtml(hasAssembly = false) {
+  const asmBar = hasAssembly ? `<div class="asm-bar" id="asm-bar" hidden>
+    <div class="asm-row">
+      <button type="button" id="asm-play" class="primary" title="Play or pause assembly">▶ Play</button>
+      <input type="range" id="asm-scrub" min="0" max="1" step="0.002" value="1" aria-label="Assembly timeline">
+      <button type="button" id="asm-drag" title="Drag parts along their insertion axis with live collision checks">Drag to fit</button>
+    </div>
+    <div class="asm-info">
+      <span id="asm-step" class="asm-step">Assembled</span>
+      <span id="asm-detent" class="pill sim-WARN asm-detent" hidden>CLICK · detent</span>
+    </div>
+    <div class="drag-bar" id="drag-bar" hidden>
+      <select id="drag-part" aria-label="Part to drag"></select>
+      <input type="range" id="drag-slider" min="-0.15" max="1.15" step="0.005" value="1" aria-label="Insertion position">
+      <span id="drag-readout" class="drag-readout">seated</span>
+      <span id="drag-hit" class="pill sim-PASS">Clear</span>
+      <button type="button" id="drag-reset" title="Reset all parts to seated">Reset</button>
+    </div>
+  </div>` : '';
+  return `${asmBar}<div class="hud">
     <button data-hud="fit" title="Reset the camera">Reset view</button>
     <button data-hud="xray" title="See-through parts">X-ray</button>
     <button data-hud="edges" class="on" title="Feature edges">Edges</button>
@@ -253,7 +271,16 @@ function wireViewer(v, root) {
     if (k === 'bed') v.setBed(on);
   });
   const ex = root.querySelector('#explode');
-  if (ex) ex.addEventListener('input', () => { v.setExplode(+ex.value); root.querySelector('#explode-o').textContent = `${Math.round(ex.value * 100)}%`; });
+  if (ex) ex.addEventListener('input', () => {
+    if (v.dragMode) {
+      v.setDragMode(false);
+      root.querySelector('#asm-drag')?.classList.remove('on');
+      const db = root.querySelector('#drag-bar');
+      if (db) db.hidden = true;
+    }
+    v.setExplode(+ex.value);
+    root.querySelector('#explode-o').textContent = `${Math.round(ex.value * 100)}%`;
+  });
   const sec = root.querySelector('#section');
   sec.addEventListener('input', () => {
     const z = v.setSection(+sec.value);
@@ -287,6 +314,117 @@ function wireViewer(v, root) {
   };
 }
 
+function wireAssembly(v, root, asm) {
+  const bar = root.querySelector('#asm-bar');
+  if (!bar || !asm?.phases?.length) return;
+  bar.hidden = false;
+
+  const playBtn = root.querySelector('#asm-play');
+  const scrub = root.querySelector('#asm-scrub');
+  const dragBtn = root.querySelector('#asm-drag');
+  const stepEl = root.querySelector('#asm-step');
+  const detentEl = root.querySelector('#asm-detent');
+  const dragBar = root.querySelector('#drag-bar');
+  const dragPart = root.querySelector('#drag-part');
+  const dragSlider = root.querySelector('#drag-slider');
+  const dragReadout = root.querySelector('#drag-readout');
+  const dragHit = root.querySelector('#drag-hit');
+  const dragReset = root.querySelector('#drag-reset');
+  const ex = root.querySelector('#explode');
+  const exO = root.querySelector('#explode-o');
+  const totalPhases = asm.phases.length;
+
+  const resetExplode = () => {
+    if (ex && +ex.value !== 0) { ex.value = 0; if (exO) exO.textContent = '0%'; }
+  };
+
+  v.onAssemblyState = ({ t, playing, phase, substep, detentActive }) => {
+    playBtn.textContent = playing ? '⏸ Pause' : (t >= 0.999 ? '↻ Replay' : '▶ Play');
+    if (document.activeElement !== scrub) scrub.value = t.toFixed(3);
+    if (t >= 0.999) {
+      stepEl.textContent = `Assembled (${totalPhases}/${totalPhases} steps)`;
+    } else if (t <= 0.001) {
+      stepEl.textContent = `Start · Ready for step 1/${totalPhases}`;
+    } else if (phase) {
+      const label = substep?.label || phase.label || pretty(phase.carrier_ids?.[0] || '');
+      stepEl.textContent = `Step ${phase.index + 1}/${totalPhases} · ${label}`;
+    }
+    detentEl.hidden = !detentActive;
+  };
+
+  v.onDragState = (st) => {
+    if (!st) return;
+    if (dragPart.value !== st.partId) dragPart.value = st.partId;
+    if (document.activeElement !== dragSlider) dragSlider.value = st.u.toFixed(3);
+    const pct = Math.round(st.u * 100);
+    const rot = Math.abs(st.angleDeg) > 0.5 ? ` · ${st.angleDeg.toFixed(0)}°` : '';
+    dragReadout.textContent = pct === 100 ? 'seated' : `${pct}% (${st.travelMm.toFixed(1)}/${st.totalTravelMm.toFixed(0)} mm${rot})`;
+    if (!st.collisions.length) {
+      dragHit.textContent = 'Clear';
+      dragHit.className = 'pill sim-PASS';
+    } else if (st.isDetentContact) {
+      dragHit.textContent = `Detent · ${st.collisions.map(pretty).join(', ')}`;
+      dragHit.className = 'pill sim-WARN';
+    } else {
+      dragHit.textContent = `Clash · ${st.collisions.map(pretty).join(', ')}`;
+      dragHit.className = 'pill sim-FAIL';
+    }
+  };
+
+  v.setAssembly(asm);
+
+  const carriers = v.movableCarriers();
+  dragPart.innerHTML = carriers.map((c) => {
+    const riders = c.riders?.length ? ` (+${c.riders.map(pretty).join(', ')})` : '';
+    return `<option value="${esc(c.id)}">${esc(pretty(c.id))}${esc(riders)}</option>`;
+  }).join('');
+
+  playBtn.addEventListener('click', () => {
+    resetExplode();
+    if (v.dragMode) {
+      v.setDragMode(false);
+      dragBtn.classList.remove('on');
+      dragBar.hidden = true;
+    }
+    if (v._asmPlaying) v.pauseAssembly();
+    else v.playAssembly();
+  });
+
+  scrub.addEventListener('input', () => {
+    const t = +scrub.value;
+    resetExplode();
+    if (v.dragMode) {
+      v.setDragMode(false);
+      dragBtn.classList.remove('on');
+      dragBar.hidden = true;
+    }
+    v.pauseAssembly(false);
+    v.setAssemblyTime(t);
+  });
+
+  dragBtn.addEventListener('click', () => {
+    resetExplode();
+    const on = !v.dragMode;
+    dragBtn.classList.toggle('on', on);
+    dragBar.hidden = !on;
+    v.setDragMode(on);
+    stepEl.textContent = on
+      ? 'Drag any movable part in 3D along its insertion path (orbit on empty space)'
+      : `Assembled (${totalPhases}/${totalPhases} steps)`;
+    if (!on) v.setAssemblyTime(v._asmTime);
+  });
+
+  dragPart.addEventListener('change', () => {
+    v.selectDragPart(dragPart.value);
+    dragSlider.value = (v._dragProgress.get(dragPart.value) ?? 1).toFixed(3);
+  });
+  dragSlider.addEventListener('input', () => v.setDragProgress(+dragSlider.value, dragPart.value));
+  dragReset.addEventListener('click', () => {
+    v.resetDrag();
+    dragSlider.value = '1.000';
+  });
+}
+
 async function viewModel(name) {
   const m = modelsByName().get(name);
   if (!m) { $view.innerHTML = `<div class="empty">No model called <code>${esc(name)}</code>.</div>`; return; }
@@ -296,7 +434,7 @@ async function viewModel(name) {
   const files = m.files || {};
   const dl = (kind, label, primary) => files[kind] ? `<a class="${primary ? 'primary' : ''}" href="${bundleUrl(m, files[kind])}" download>${label}</a>` : '';
   $view.innerHTML = `<div class="model-page">
-    <div class="viewer" id="viewer">${hudHtml()}</div>
+    <div class="viewer" id="viewer">${hudHtml(Boolean(files.assembly))}</div>
     <aside class="side">
       <div>
         <div class="crumbs">${projects.map((p) => `<a href="#/">${esc(p.title)}</a>`).join(' · ') || '<a href="#/models">Models</a>'}</div>
@@ -321,13 +459,17 @@ async function viewModel(name) {
   state.viewer = v;
   wireViewer(v, root);
   try {
-    await v.loadBundle(bundleUrl(m, files.glb), m);
+    const [asm] = await Promise.all([
+      files.assembly ? api(bundleUrl(m, files.assembly)).catch(() => null) : Promise.resolve(null),
+      v.loadBundle(bundleUrl(m, files.glb), m),
+    ]);
     v.parts.forEach((p, i) => { p.info = m.parts[i]?.info || ''; });
     document.getElementById('loading')?.remove();
     if (v.hasElectronics()) { // the point of the electronics layer is seeing inside
       v.setXray(true);
       root.querySelector('[data-hud="xray"]').classList.add('on');
     }
+    if (asm) wireAssembly(v, root, asm);
   } catch (err) {
     document.getElementById('loading').textContent = `Couldn't load the model: ${err.message}`;
   }

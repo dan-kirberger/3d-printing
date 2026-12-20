@@ -6,12 +6,12 @@ A web app on the Unraid server, reached over Tailscale. It builds every model in
 **As of 2026-12-20:** milestone 1 is **deployed on Unraid** from the Unraid template, with image `ghcr.io/dan-kirberger/studio`, which is publicly pullable. It's reachable at `https://studio.<tailnet>.ts.net` through Tailscale Serve, which passes the caller's tailnet identity, and on the LAN at port `8790`. The first build on Unraid built all 42 models with 0 failures in about 70 s. The library is mounted from `/mnt/user/studio`, which is the same share as `S:\` on the Windows PC.
 
 **Next steps, in order**
-1. Setup is finished (key expiry off, permissions and git polling verified on 2026-12-20). Electronics and cable layers are done (v2). Deploying them to Unraid needs the image update (*Check for Updates → apply update*), and the first build after it takes about 4–5 min because every bundle rebuilds and the LLM Deck re-simulates.
+1. Setup is finished (key expiry off, permissions and git polling verified on 2026-12-20). Electronics/cable layers (v2) and assembly playback + drag-to-fit (v3, #24) are implemented locally. Deploying them to Unraid needs the image update (*Check for Updates → apply update*), and the first build after it takes about 4–5 min because every bundle rebuilds and the LLM Deck re-simulates.
 2. Reinstall the template from the repo if it changes: `wget -O /boot/config/plugins/dockerMan/templates-user/my-studio.xml https://raw.githubusercontent.com/dan-kirberger/3d-printing/main/studio/unraid/studio.xml` in the Unraid terminal.
-3. Milestone 2, assembly playback and drag-to-fit: [#24](https://github.com/dan-kirberger/3d-printing/issues/24).
-4. Milestone 3, print effort scorecard: [#25](https://github.com/dan-kirberger/3d-printing/issues/25).
-5. Milestone 4, workhorse GPU tasks: [#26](https://github.com/dan-kirberger/3d-printing/issues/26).
-6. Project pages with issues, handoff doc and share photos: [#27](https://github.com/dan-kirberger/3d-printing/issues/27).
+3. Milestone 3, print effort scorecard: [#25](https://github.com/dan-kirberger/3d-printing/issues/25).
+4. Milestone 4, workhorse GPU tasks: [#26](https://github.com/dan-kirberger/3d-printing/issues/26).
+5. Project pages with issues, handoff doc and share photos: [#27](https://github.com/dan-kirberger/3d-printing/issues/27).
+6. Playwright browser E2E tests for the 3D viewer, playback, and drag-to-fit: [#39](https://github.com/dan-kirberger/3d-printing/issues/39).
 
 All studio follow-ups are GitHub issues labelled `studio`; the issue holds the detail, this list holds the order. Private setup details (server name, addresses, SMB user, update steps) are in `S:\projects\studio\NOTES.md`.
 
@@ -41,6 +41,11 @@ docker build -f studio/Dockerfile -t studio:dev .
 - Is there a URL scheme for "Open in Bambu Studio" from the desktop browser? Unverified, so not in the UI; tracked in #27.
 
 ## History
+### v3 — 2026-12-20 — assembly playback and drag-to-fit (#24, checked locally)
+- **Why:** watch multi-part assemblies go together in the browser and slide parts along their insertion axes with live collision highlighting to feel where they bind.
+- **Changed:** added `export_assembly_keyframes` in `tools/sim/kinematics.py` to serialize `ASSEMBLY_SPEC` insertion paths (`delta`, `rotation_deg`, `insertion_order`, `rides_with`, `expect_detent` / detent timing, cable endpoint visibility) into `assembly.json` in each specced model bundle. `tools/studio_export.py` (bumped to `EXPORT_VERSION = 4`) now meshes printed parts from `spec.parts` for specced assemblies (and preserves parent `Compound.location` when unwrapping child bodies) so every GLB part ID and world pose matches `ASSEMBLY_SPEC` 1-to-1 while preserving multi-color leaf shading (e.g., `gantry_tower` and `gantry_tray`). Added `three-mesh-bvh` to `studio/web/index.html`, playback/scrubbing with step labels and detent snap/click feedback plus axis-constrained drag-to-fit with live BVH collision highlighting (amber for detent contact, red for hard clash) in `studio/web/viewer.js` and `studio/web/app.js`.
+- **Result:** unit tests including GLB-vs-CAD bounds parity pass (`tests/test_studio.py`), JS syntax-checked, and `bt_gantry_assembly` + `llm_deck_assembly` verified live in the browser locally. Not yet deployed to Unraid.
+
 ### v2 — 2026-12-20 — electronics and cable layers (checked locally)
 - **Why:** to see the boards and cables inside the enclosures, not just the printed shell.
 - **Changed:** for models with an `ASSEMBLY_SPEC`, the exporter adds each `HardwareRef` (vendor STEP, placed like the simulator does) as an `electronics` part, runs `simulate_assembly` (no video), and adds each routed cable as a tube coloured by its slack check (`cable` parts). `meta.json` gets `kind` / `info` per part and a `simulation` block with check counts, messages and cable lengths and slack. The viewer has *Printed / Electronics / Cables* layer toggles, grouped parts with port and slack info, hover tooltips with that info, and a Simulation panel. X-ray fades only the printed parts and is on by default when electronics are present; cables stay put when exploding. Simulator files are part of the cache key only for specced models.
