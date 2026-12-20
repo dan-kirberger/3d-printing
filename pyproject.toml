@@ -19,9 +19,17 @@ dev = [
     "pytest>=8.3.0",
     "ruff>=0.9.0",
 ]
+studio = [
+    "fastapi>=0.168.3",
+    "httpx>=0.29.0",
+    "python-multipart>=0.0.37",
+    "uvicorn>=0.58.0",
+]
 
 [tool.uv]
 package = false
+# CI and `uv sync` also install the studio web app's deps so its tests run.
+default-groups = ["dev", "studio"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

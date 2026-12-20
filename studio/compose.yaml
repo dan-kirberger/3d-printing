@@ -1,0 +1,20 @@
+# Try the image on any Docker host, or run it on Unraid with the Compose Manager plugin.
+# Most people want the template instead: studio/unraid/studio.xml
+#   docker compose -f studio/compose.yaml up -d --build
+services:
+  studio:
+    build:
+      context: ..
+      dockerfile: studio/Dockerfile
+    image: ghcr.io/dan-kirberger/studio:latest
+    container_name: studio
+    restart: unless-stopped
+    ports:
+      - "8790:8000"
+    environment:
+      STUDIO_GIT_BRANCH: ${STUDIO_GIT_BRANCH:-main}
+      STUDIO_POLL_MINUTES: "5"
+      TZ: America/Chicago
+    volumes:
+      - ${STUDIO_APPDATA:-/mnt/user/appdata/studio}:/data
+      - ${STUDIO_SHARE:-/mnt/user/studio}:/library

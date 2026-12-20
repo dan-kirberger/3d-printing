@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3 28 9.5v13L16 29 4 22.5v-13z' fill='%2331b48a'/%3E%3Cpath d='M16 3 28 9.5 16 16 4 9.5z' fill='%2363d6ae'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#/">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 28 9.5v13L16 29 4 22.5v-13z" fill="var(--accent)"/><path d="M16 3 28 9.5 16 16 4 9.5z" fill="var(--accent-hi)"/></svg>
+      studio
+    </a>
+    <nav>
+      <a href="#/" data-nav="projects">Projects</a>
+      <a href="#/models" data-nav="models">Models</a>
+      <a href="#/library" data-nav="library">Library</a>
+    </nav>
+    <button class="build" id="build" type="button" title="Build status: click for the log"></button>
+  </header>
+  <main id="view"></main>
+
+  <dialog id="log-dialog">
+    <div class="dialog-head">
+      <strong>Build log</strong>
+      <span class="spacer"></span>
+      <button type="button" id="rebuild-btn">Rebuild now</button>
+      <button type="button" id="rebuild-force-btn" title="Ignore the cache and rebuild every model">Rebuild all</button>
+      <button type="button" class="ghost" id="log-close" aria-label="Close">✕</button>
+    </div>
+    <pre id="log-text">…</pre>
+  </dialog>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
