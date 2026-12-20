@@ -6,7 +6,7 @@ A web app on the Unraid server, reached over Tailscale. It builds every model in
 **As of 2026-12-20:** milestone 1 is **deployed on Unraid** from the Unraid template, with image `ghcr.io/dan-kirberger/studio`, which is publicly pullable. It's reachable at `https://studio.<tailnet>.ts.net` through Tailscale Serve, which passes the caller's tailnet identity, and on the LAN at port `8790`. The first build on Unraid built all 42 models with 0 failures in about 70 s. The library is mounted from `/mnt/user/studio`, which is the same share as `S:\` on the Windows PC.
 
 **Next steps, in order**
-1. Finish the setup checks: disable key expiry for the `studio` machine in the Tailscale admin. Upload a file in the Library tab and confirm it can be renamed or deleted from `S:\` (that tests the chown to `nobody:users`). Confirm a new commit to `main` shows up within about 5 minutes (that tests git polling).
+1. Setup is finished (key expiry off, permissions and git polling verified on 2026-12-20). The next work is the electronics and cables layers, below.
 2. Reinstall the template from the repo if it changes: `wget -O /boot/config/plugins/dockerMan/templates-user/my-studio.xml https://raw.githubusercontent.com/dan-kirberger/3d-printing/main/studio/unraid/studio.xml` in the Unraid terminal.
 3. **Electronics and cables in the viewer** (asked for 2026-12-20): `build()` of an assembly returns only the printed parts. The vendor boards and cable routes live in `ASSEMBLY_SPEC` (hardware placed from verified vendor STEP files, `cables` as 3D polylines with bend radius). Plan: when a model has an `ASSEMBLY_SPEC`, the exporter adds each hardware solid as an extra part, plus each cable as a tube mesh along its route, tagged `kind: electronics` / `kind: cable` in `meta.json`. The viewer gets *Printed / Electronics / Cables* layer toggles, and the cables show bend-radius or slack warnings from the simulator in colour. Start with `llm_deck_assembly` and `t300rs_case_assembly`.
 4. Milestone 2, assembly playback: have `simulate_assembly` write each `ASSEMBLY_SPEC` insertion path as keyframe JSON, then play/scrub it in the viewer. Add a drag-to-fit mode locked to the insertion axis, with live collision highlighting (three-mesh-bvh).
@@ -16,8 +16,7 @@ A web app on the Unraid server, reached over Tailscale. It builds every model in
 **What works today**
 - Exporter, API, UI, library uploads (to a scratch folder): **checked locally**, plus `tests/test_studio.py`
 - Docker image on Unraid, Tailscale Serve with identity, LAN port, first build from the managed clone: **verified on Unraid** 2026-12-20
-- Uploads over Tailscale and from a phone: **verified on Unraid**. Files were owned by `nobody` but mode 644, so the SMB user couldn't delete them. Fixed to 666/777 (checked in the image, not yet on Unraid).
-- Git polling for new commits: **assumed**, not yet checked on Unraid
+- Uploads over Tailscale and from a phone, SMB-editable uploads (files `Everyone:(R,W)`, folders `Everyone:(F)` from Windows), git polling (merge of #22 picked up and rebuilt in about 1 s, all 42 from the cache): **verified on Unraid** 2026-12-20
 
 ## Files and commands
 | What | Where |
