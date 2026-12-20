@@ -1,0 +1,76 @@
+name: Studio image
+
+# Builds the studio web app's Docker image. Pushes to main (and manual runs) publish
+# ghcr.io/<owner>/studio as :latest, a date-time tag (e.g. :2026.12.20-1730, shown in the app)
+# and :sha-<commit>. Model changes alone don't need a new image: the running app pulls the repo.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "studio/**"
+      - "tools/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".dockerignore"
+      - ".github/workflows/studio-image.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "studio/Dockerfile"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".dockerignore"
+      - ".github/workflows/studio-image.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: studio-image-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Build studio image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUBLISH: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - id: v
+        run: echo "version=$(date -u +%Y.%m.%d-%H%M)" >> "$GITHUB_OUTPUT"
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/studio
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ steps.v.outputs.version }},enable={{is_default_branch}}
+            type=sha
+          labels: |
+            org.opencontainers.image.title=studio
+            org.opencontainers.image.version=${{ steps.v.outputs.version }}
+            org.opencontainers.image.description=Browse, check and organise the 3d-printing repo's models in 3D.
+      - if: env.PUBLISH == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: studio/Dockerfile
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            STUDIO_VERSION=${{ steps.v.outputs.version }}
+            STUDIO_COMMIT=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

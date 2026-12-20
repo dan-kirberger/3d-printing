@@ -55,6 +55,7 @@ Downloaded `.uf2` images and CircuitPython library bundles are cached locally in
 │   ├── fetch_cad_part.py                           # SHA-256 verified vendor STEP CAD fetcher & local cache
 │   ├── validate_models.py                          # Batch build, watertightness & X2D fit validator
 │   ├── bambu_studio.py                             # Cross-platform Bambu Studio CLI & GUI helper
+│   ├── studio_export.py                            # Builds every model into GLB/thumbnail/metrics bundles for studio/
 │   └── flash_circuitpython.py                      # Cross-platform CircuitPython flash & deploy helper
 ├── .agents/skills/
 │   ├── build123d-design/SKILL.md                   # Parametric CAD + visual verification skill
@@ -62,6 +63,7 @@ Downloaded `.uf2` images and CircuitPython library bundles are cached locally in
 │   ├── custom-fit-workflow/SKILL.md                # Layout mockups, measurement intake & fit-tests
 │   ├── microcontroller-gadgets/SKILL.md            # RP2040, CircuitPython, macOS USB HID & case co-design
 │   └── workspace-publish/SKILL.md                  # Print staging, Google Drive archiving & safe Git publish
+├── studio/                                         # Web app (Unraid + Tailscale): 3D model browser, checks, library share
 ├── models/                                         # Parametric build123d CAD scripts & shared lib/
 ├── tests/                                          # Pytest unit, CAD integration & assembly regression suites
 ├── firmware/                                       # Self-contained microcontroller projects (manifest + code)
@@ -69,6 +71,12 @@ Downloaded `.uf2` images and CircuitPython library bundles are cached locally in
 ├── docs/                                           # Project idea hubs & mechanical reference notes
 ├── exports/                                        # Generated STEP/3MF/STL exports & to_print/ (git-ignored)
 └── renders/                                        # Generated 6-view PNGs & assembly guides (git-ignored)
+```
+
+### Studio (browse the models in 3D)
+`studio/` is a small web app that builds every model and shows it in a browser 3D viewer with its print checks, part toggles, explode/cut controls and STEP/3MF downloads, grouped by the projects in `MODELS.md`. It runs on the Unraid server over Tailscale; see [studio/README.md](studio/README.md).
+```bash
+uv run python -m studio          # local: http://localhost:8790 (builds .cache/studio/ on first start)
 ```
 
 ### Testing & Automated Validation (CI)

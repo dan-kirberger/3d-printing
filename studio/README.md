@@ -1,0 +1,63 @@
+# studio
+
+A web app for this repo. It builds every `models/*.py` and lets you browse them in a 3D viewer from any device on the tailnet:
+
+- **Projects**: the projects in `MODELS.md`, grouped by status, with each model's thumbnail and its *Next step* line.
+- **Models**: every script, searchable, with PASS/WARN/FAIL from the same checks as `tools/validate_models.py`.
+- **Model page**: orbit the model on an X2D 256 mm plate grid. You can toggle parts, solo one, explode assemblies, cut the model at a height, and switch on X-ray. It shows size, grams, X2D fit, bed contact and overhangs, and has STEP / 3MF / STL / GLB downloads.
+- **Library**: the `studio` Unraid share. Upload by dragging files onto the page, make folders, and view STL / 3MF / OBJ / GLB / PLY files in the same viewer (with their measured size).
+
+It runs on the Unraid server. The container keeps a clone of this repo in `/data/repo` and checks GitHub every 5 minutes. When there's a new commit it pulls and rebuilds only the models whose inputs changed. A model's inputs are its file, the model files it imports, `models/lib/` and the export tools. A full rebuild of all 42 models takes about a minute.
+
+```
+GitHub ──pull──► studio container (Unraid) ──► browser, over Tailscale (https://studio.<tailnet>.ts.net) or the LAN (:8790)
+                   /data     clone, bundles, logs
+                   /library  the studio share (also mapped as a drive over SMB)
+```
+
+## Run it on Unraid
+
+1. **Share**: create a share called `studio` (*Shares → Add Share*). Under *SMB Security Settings* set it to Private, with Read/Write for your SMB user.
+2. **Template**: copy [unraid/studio.xml](unraid/studio.xml) to `/boot/config/plugins/dockerMan/templates-user/my-studio.xml`, then go to *Docker → Add Container → Template: studio → Apply*. The defaults map `/mnt/user/studio` → `/library` and `/mnt/user/appdata/studio` → `/data`.
+3. **First start only**: the container log says *To authenticate, visit …*. Open that link to add the `studio` device to your tailnet, then in the Tailscale admin turn on *Disable key expiry* for it.
+4. Open **https://studio.&lt;tailnet&gt;.ts.net** (the container's WebUI menu entry), or `http://<unraid>:8790` on the LAN. The first build starts on its own; the chip at the top right shows progress, and clicking it opens the log.
+
+The template turns on Unraid 7's **Use Tailscale** with **Serve**, the same way gifslop does it. This needs MagicDNS and HTTPS certificates enabled for the tailnet. Uploads record who added them from the `Tailscale-User-*` headers (LAN callers are recorded by IP) in `/data/uploads.jsonl`.
+
+The container runs as root, like gifslop. Files it writes to the share are handed to `nobody:users` (99:100), so they're editable over SMB like anything you drop in yourself.
+
+**Updating**: model changes need nothing; the app pulls them. App changes (`studio/`, `tools/`, `uv.lock`) publish a new `ghcr.io/dan-kirberger/studio:latest` from `.github/workflows/studio-image.yml`, and Unraid's Docker tab shows *apply update*. If `uv.lock` changes but the image hasn't updated yet, builds may fail until it has.
+
+## Configuration
+
+| Variable | Default | |
+| --- | --- | --- |
+| `STUDIO_GIT_URL` | this repo (in the image) | clone to keep in `/data/repo`; unset = build `STUDIO_REPO` as it is |
+| `STUDIO_GIT_BRANCH` | `main` | branch to build (handy for trying a branch before it merges) |
+| `STUDIO_POLL_MINUTES` | `5` (template) | how often to check for commits; `0` = only the Rebuild button |
+| `STUDIO_LIBRARY` | `/library` | the share; unset hides the Library tab |
+| `STUDIO_DATA` | `/data` | app state (everything in it except the Tailscale state can be deleted and rebuilt) |
+| `STUDIO_BUILD_ON_START` | `1` | build at startup (with a git URL: always; without: only if nothing is built yet) |
+| `STUDIO_UID` / `STUDIO_GID` | `99` / `100` | owner given to files the app writes to the share |
+
+## Run it locally
+
+```bash
+uv run python -m studio                         # http://localhost:8790, builds this checkout into .cache/studio/
+STUDIO_LIBRARY=S:/ uv run python -m studio      # with the mapped studio share as the library
+uv run python tools/studio_export.py            # just the build (all models; cached ones are skipped)
+uv run python tools/studio_export.py llm_deck_body --force
+docker compose -f studio/compose.yaml up -d --build   # the real image
+```
+
+## How it fits together
+
+| File | What it does |
+| --- | --- |
+| `tools/studio_export.py` | builds models into `<out>/models/<stem>/<key>/` (GLB with one node per body, thumbnail, STEP/3MF/STL, `meta.json`) and writes `catalog.json` (models plus `MODELS.md` projects) and `status.json` (progress) |
+| `studio/builder.py` | pulls the managed clone and runs the exporter in a subprocess, one build at a time |
+| `studio/app.py` | FastAPI: `/api/catalog`, `/api/status`, `/api/log`, `POST /api/rebuild`, `/bundle/...`, library list/upload/mkdir and `/library/...` downloads |
+| `studio/library.py` | library path safety (nothing escapes the share), listings, upload names |
+| `studio/web/` | the UI: plain ES modules and three.js from a CDN, no build step |
+
+The GLB uses the CAD's own coordinates: Z-up, millimetres, with the parts already in place. `meta.json` maps each part to its mesh nodes (`p<part>_m<body>`) and colours, and the viewer groups them from that.

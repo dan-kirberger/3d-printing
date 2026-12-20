@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<!--
+  Unraid Docker template for the 3D printing studio.
+  Install: copy to /boot/config/plugins/dockerMan/templates-user/my-studio.xml on the Unraid box,
+  then Docker tab → Add Container → Template: studio. See studio/README.md.
+-->
+<Container version="2">
+  <Name>studio</Name>
+  <Repository>ghcr.io/dan-kirberger/studio:latest</Repository>
+  <Registry>https://github.com/dan-kirberger/3d-printing/pkgs/container/studio</Registry>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/dan-kirberger/3d-printing/issues</Support>
+  <Project>https://github.com/dan-kirberger/3d-printing/tree/main/studio</Project>
+  <Overview>Browse every parametric model in the 3d-printing repo in 3D, with X2D print checks and STEP/3MF downloads, plus a library share for photos and downloaded meshes. Pulls the repo and rebuilds changed models by itself.</Overview>
+  <Category>Tools:</Category>
+  <WebUI>http://[IP]:[PORT:8000]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/dan-kirberger/3d-printing/main/studio/unraid/studio.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/dan-kirberger/3d-printing/main/studio/unraid/icon.png</Icon>
+  <ExtraParams/>
+  <PostArgs/>
+  <!-- Unraid 7 "Use Tailscale": the container joins the tailnet as its own device and Tailscale
+       Serve gives it https://studio.<tailnet>.ts.net, which also tells studio who uploaded what.
+       Needs MagicDNS + HTTPS certificates enabled for the tailnet. -->
+  <TailscaleEnabled>true</TailscaleEnabled>
+  <TailscaleHostname>studio</TailscaleHostname>
+  <TailscaleIsExitNode>false</TailscaleIsExitNode>
+  <TailscaleSSH>false</TailscaleSSH>
+  <TailscaleUserspaceNetworking>true</TailscaleUserspaceNetworking>
+  <TailscaleLANAccess>false</TailscaleLANAccess>
+  <TailscaleServe>serve</TailscaleServe>
+  <TailscaleServePort>8000</TailscaleServePort>
+  <TailscaleWebUI>https://[hostname][magicdns]/</TailscaleWebUI>
+  <TailscaleStateDir>/data/.tailscale_state</TailscaleStateDir>
+  <Config Name="Library share" Target="/library" Default="/mnt/user/studio" Mode="rw" Description="The studio share: photos, downloaded meshes and reference files. Uploads from the app land here too." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/studio</Config>
+  <Config Name="App data" Target="/data" Default="/mnt/user/appdata/studio" Mode="rw" Description="The repo clone, built model bundles (rebuildable), logs, upload records and the container's Tailscale state." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/studio</Config>
+  <Config Name="Web UI port" Target="8000" Default="8790" Mode="tcp" Description="Plain http on the server's LAN address. The Tailscale https address doesn't need it." Type="Port" Display="always" Required="false" Mask="false">8790</Config>
+  <Config Name="Git branch" Target="STUDIO_GIT_BRANCH" Default="main" Mode="" Description="Branch of github.com/dan-kirberger/3d-printing to build." Type="Variable" Display="always" Required="false" Mask="false">main</Config>
+  <Config Name="Check for commits (minutes)" Target="STUDIO_POLL_MINUTES" Default="5" Mode="" Description="How often to look for new commits; 0 = only when you press Rebuild." Type="Variable" Display="advanced" Required="false" Mask="false">5</Config>
+  <Config Name="Timezone" Target="TZ" Default="America/Chicago" Mode="" Description="For log timestamps." Type="Variable" Display="advanced" Required="false" Mask="false">America/Chicago</Config>
+</Container>

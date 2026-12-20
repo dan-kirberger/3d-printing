@@ -20,7 +20,7 @@ One file per project: `docs/projects/<project>.md`. A new session with no chat h
 - Give exact paths, commands, and expected results.
 - Newest version first. Keep each entry to a few bullets.
 - When a lesson applies to more than one project, also move it into `AGENTS.md` or the matching skill.
-- This repo is public. Keep private names, images, and credentials out of files, commits, issues, and PRs. If a project has personalizations, add a note near the top pointing to the private "shared" project (`D:\t3\shared\` on the Windows machine, the shared `t3` folder on the MacBook), without naming what is there.
+- This repo is public. Keep private names, images, and credentials out of files, commits, issues, and PRs. If a project has personalizations, add a note near the top pointing to the project's folder on the `studio` share (`S:\projects\<project>\` on Windows, `smb://<unraid>/studio` on the MacBook; older projects may still use `D:\t3\shared\`), without naming what is there.
 
 ## Template
 
