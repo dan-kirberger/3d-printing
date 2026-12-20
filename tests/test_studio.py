@@ -203,3 +203,19 @@ def test_api_library_disabled(tmp_path):
     with _client(tmp_path, with_library=False) as client:
         assert client.get("/api/info").json()["library"] is False
         assert client.get("/api/library").status_code == 404
+
+
+def test_tube_mesh_follows_the_route():
+    tube = studio_export.tube_mesh([(0, 0, 0), (10, 0, 0), (10, 10, 0)], radius=1.0)
+    lo, hi = tube.bounds
+    assert lo == pytest.approx((-1, -1, -1), abs=0.05)
+    assert hi == pytest.approx((11, 11, 1), abs=0.05)
+
+
+def test_only_specced_models_depend_on_the_simulator(tmp_path):
+    spec_model, plain = tmp_path / "a_assembly.py", tmp_path / "b.py"
+    spec_model.write_text("ASSEMBLY_SPEC = build_assembly_spec()\n")
+    plain.write_text("def build(): ...\n")
+    assert studio_export.declares_assembly_spec(spec_model)
+    assert not studio_export.declares_assembly_spec(plain)
+    assert any(p.name == "simulate_assembly.py" for p in studio_export.simulator_inputs(REPO))

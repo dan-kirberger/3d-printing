@@ -80,7 +80,7 @@ export class Viewer {
         const geom = src.geometry.clone().applyMatrix4(src.matrixWorld);
         meshes.push({ geom, rgb: (p.colors && p.colors[j]) || DEFAULT_RGB });
       });
-      this._addPart(p.name || `part ${i + 1}`, meshes);
+      this._addPart(p.name || `part ${i + 1}`, meshes, p.kind || 'printed');
     });
     this._finish();
   }
@@ -120,10 +120,11 @@ export class Viewer {
     this._finish();
   }
 
-  _addPart(name, items) {
+  // kind: 'printed' | 'electronics' | 'cable' (from meta.json)
+  _addPart(name, items, kind = 'printed') {
     const group = new THREE.Group();
     group.name = name;
-    const part = { name, group, meshes: [], edges: [] };
+    const part = { name, kind, group, meshes: [], edges: [] };
     for (const { geom, rgb } of items) {
       let g = geom;
       if (!g.attributes.position) continue;
@@ -145,6 +146,7 @@ export class Viewer {
       group.add(mesh);
       part.meshes.push(mesh);
 
+      if (kind !== 'printed') continue; // feature edges only help on CAD parts
       const edges = new THREE.LineSegments(
         new THREE.EdgesGeometry(g, 28),
         new THREE.LineBasicMaterial({ color: 0x0b1118, transparent: true, opacity: 0.38, clippingPlanes: [this.section] }),
@@ -224,20 +226,31 @@ export class Viewer {
   setExplode(t) {
     const span = this.size.length();
     this.parts.forEach((p, i) => {
+      if (p.kind === 'cable') return; // routes join the boards; moving them would mislead
       const d = p.center.clone().sub(this.center);
       if (d.length() < span * 0.04) d.set(0, 0, span * 0.25 * (i + 1) / this.parts.length);
       p.group.position.copy(p.home).addScaledVector(d, t * 1.4);
     });
   }
 
+  hasElectronics() { return this.parts.some((p) => p.kind !== 'printed'); }
+
+  // With electronics present, X-ray only fades the printed parts so boards and cables stay solid.
   setXray(on) {
     this.xray = on;
+    const fadeAll = !this.hasElectronics();
     for (const p of this.parts) for (const m of p.meshes) {
+      if (!fadeAll && p.kind !== 'printed') continue;
       m.material.transparent = on;
       m.material.opacity = on ? 0.32 : 1;
       m.material.depthWrite = !on;
       m.material.needsUpdate = true;
     }
+  }
+
+  setLayer(kind, on) {
+    this.parts.forEach((p) => { if (p.kind === kind) p.group.visible = on; });
+    return this.parts.map((p) => p.group.visible);
   }
 
   setEdges(on) {

@@ -7,12 +7,16 @@ One file per project: `docs/projects/<project>.md`. A new session with no chat h
 | `docs/projects/<project>.md` (here) | Current state, next steps, file map, open questions, history, decisions, lessons |
 | `docs/<project>.md` | How it works: hardware, wiring, protocol, assembly steps |
 | `MODELS.md` | One-line status and current dimensions |
+| GitHub issues (labelled by project) | To-dos, ideas, bugs, prints waiting to be done. *Next steps* links them |
+| PRs and commits | What changed and why |
+| `S:\projects\<project>\` (`studio` share) | Photos, measurements, private notes and anything else that can't go in a public repo |
 | Code comments | Why this specific number or shape |
 
 **When to write**
 - Read the doc before changing a project.
 - Update *Start here* before ending any session that changed the project, including unfinished work. Anything only said in chat is lost.
 - Add a history entry when a version is designed, a print comes back, or an approach is dropped.
+- Leave no follow-up only in the doc or chat: open a labelled issue for it and link it from *Next steps*.
 - Start a file the next time you touch a project that lacks one. Backfill only what Git, issues, or the user can confirm.
 
 **How to write**

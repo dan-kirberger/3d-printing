@@ -5,6 +5,8 @@ Concept mockups, 6-view renders, and optional binary exports are archived in Goo
 
 Status legend: `[ ]` planned · `[/]` in progress · `[x]` designed & verified
 
+Follow-ups (prints to do, ideas, bugs) are [GitHub issues](https://github.com/dan-kirberger/3d-printing/issues) labelled by project.
+
 ---
 
 ## In Progress

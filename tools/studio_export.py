@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any
 
 # Bump to rebuild every model after changing what this script writes.
-EXPORT_VERSION = 2
+EXPORT_VERSION = 3
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT = REPO_ROOT / ".cache" / "studio" / "out"
@@ -59,6 +59,12 @@ PART_PALETTE = [
     (0.86, 0.42, 0.35),
     (0.45, 0.75, 0.35),
 ]
+
+# Boards (as in tools/sim/video.py) and cables, coloured by the simulator's slack check.
+HARDWARE_PALETTE = [(0.11, 0.44, 0.27), (0.18, 0.31, 0.52), (0.24, 0.26, 0.31), (0.56, 0.60, 0.66)]
+CABLE_RGB = {"PASS": (0.92, 0.89, 0.80), "WARN": (0.96, 0.62, 0.14), "FAIL": (0.90, 0.24, 0.20)}
+# Vendor boards are dense; a coarser mesh keeps the GLB small and still reads fine on screen.
+HARDWARE_TESS = (0.1, 0.3)
 
 STATUS_BY_MARK = {"x": "done", "/": "in_progress", " ": "planned"}
 
@@ -198,6 +204,19 @@ def model_dependencies(path: Path, model_paths: dict[str, Path]) -> list[Path]:
     return [seen[k] for k in sorted(seen)]
 
 
+def declares_assembly_spec(path: Path) -> bool:
+    try:
+        return "ASSEMBLY_SPEC" in path.read_text(encoding="utf-8")
+    except OSError:
+        return False
+
+
+def simulator_inputs(repo: Path) -> list[Path]:
+    """Extra inputs for models with an ASSEMBLY_SPEC: the simulator decides cable routes and checks."""
+    files = sorted((repo / "tools" / "sim").glob("*.py")) + [repo / "tools" / "simulate_assembly.py"]
+    return [p for p in files if p.exists()]
+
+
 def shared_inputs(repo: Path) -> list[Path]:
     """Files that can change any model's output."""
     files = sorted(p for p in (repo / "models" / "lib").rglob("*") if p.is_file() and p.suffix in {".py", ".json"})
@@ -258,18 +277,89 @@ def leaf_shapes(shape: Any, inherited: tuple[float, float, float] | None, depth:
     return [(shape, inherited)]
 
 
-def mesh_shape(shape: Any, tmpdir: Path, idx: int):
+def mesh_shape(shape: Any, tmpdir: Path, idx: int, tess: tuple[float, float] = (TESS_LINEAR_MM, TESS_ANGULAR_RAD)):
     """Tessellate one body exactly as inspect_part does (STL round-trip, welded vertices)."""
     import trimesh
     from build123d import export_stl
 
     stl = tmpdir / f"leaf_{idx}.stl"
-    export_stl(shape, str(stl), tolerance=TESS_LINEAR_MM, angular_tolerance=TESS_ANGULAR_RAD)
+    export_stl(shape, str(stl), tolerance=tess[0], angular_tolerance=tess[1])
     loaded = trimesh.load(stl, force="mesh")
     if isinstance(loaded, trimesh.Scene):
         geoms = [g for g in loaded.geometry.values() if isinstance(g, trimesh.Trimesh)]
         loaded = trimesh.util.concatenate(geoms) if geoms else None
     return loaded
+
+
+def tube_mesh(points: list[tuple[float, float, float]], radius: float):
+    """A display-only tube along a polyline: a cylinder per segment plus a ball at each joint."""
+    import numpy as np
+    import trimesh
+
+    pts = np.asarray(points, dtype=float)
+    pieces = []
+    for a, b in zip(pts[:-1], pts[1:], strict=True):
+        if np.linalg.norm(b - a) > 1e-6:
+            pieces.append(trimesh.creation.cylinder(radius=radius, segment=[a, b], sections=16))
+    for p in pts:
+        ball = trimesh.creation.icosphere(subdivisions=2, radius=radius)
+        ball.apply_translation(p)
+        pieces.append(ball)
+    return trimesh.util.concatenate(pieces)
+
+
+def assembly_layers(spec: Any, scene: Any, parts_meta: list[dict[str, Any]], tmpdir: Path) -> dict[str, Any]:
+    """Add the spec's boards and simulated cable routes to the scene; return the simulation summary.
+
+    Hardware is placed exactly as the simulator places it (same frame as `build()` for our
+    assemblies). Cables come from the simulator's routed polylines, so what you see is what was
+    checked. Neither counts towards the printed-part metrics.
+    """
+    from models.lib.vendor_parts import build_proxy_solid
+    from tools.sim.kinematics import place_shape
+    from tools.simulate_assembly import simulate_assembly
+
+    for i, hw in enumerate(spec.hardware):
+        try:
+            raw = hw.builder() if hw.builder is not None else build_proxy_solid(hw.vendor_part_id)
+            mesh = mesh_shape(place_shape(raw, hw.location, hw.rotation_deg), tmpdir, 10_000 + i, HARDWARE_TESS)
+        except Exception as exc:  # a missing vendor STEP must not sink the whole model
+            print(f"    hardware {hw.id}: {type(exc).__name__}: {exc}", flush=True)
+            continue
+        if mesh is None or len(mesh.faces) == 0:
+            continue
+        name = f"p{len(parts_meta)}_m0"
+        rgb = HARDWARE_PALETTE[i % len(HARDWARE_PALETTE)]
+        scene.add_geometry(mesh, node_name=name, geom_name=name)
+        parts_meta.append({"name": hw.id, "nodes": [name], "colors": [list(rgb)], "kind": "electronics",
+                           "info": hw.vendor_part_id})
+
+    t0 = time.perf_counter()
+    report = simulate_assembly(spec)
+    elapsed = time.perf_counter() - t0
+    diameters = {c.id: c.wire_diameter_mm for c in spec.cables}
+    cables = []
+    for route in report.cable_routes:
+        status = route.status.value
+        cables.append({
+            "id": route.cable_id, "port_a": route.port_a, "port_b": route.port_b, "status": status,
+            "length_mm": route.cable_length_mm, "routed_mm": route.routed_length_mm,
+            "bend_mm": route.bend_allowance_mm, "slack_mm": route.slack_mm, "message": route.message,
+        })
+        if len(route.waypoints_3d) < 2:
+            continue
+        name = f"p{len(parts_meta)}_m0"
+        rgb = CABLE_RGB.get(status, CABLE_RGB["PASS"])
+        scene.add_geometry(tube_mesh(route.waypoints_3d, diameters.get(route.cable_id, 2.0) / 2), node_name=name,
+                           geom_name=name)
+        parts_meta.append({"name": route.cable_id, "nodes": [name], "colors": [list(rgb)], "kind": "cable",
+                           "info": f"{route.port_a} → {route.port_b} · slack {route.slack_mm:+.1f} mm",
+                           "status": status})
+
+    checks = [{"category": c.category, "name": c.name, "status": c.status.value, "message": c.message}
+              for c in report.checks]
+    counts = {s: sum(1 for c in checks if c["status"] == s) for s in ("PASS", "WARN", "FAIL", "SKIP")}
+    return {"elapsed_s": round(elapsed, 1), "counts": counts, "checks": checks, "cables": cables}
 
 
 def render_thumbnail(mesh: Any, out_path: Path) -> None:
@@ -352,7 +442,15 @@ def export_model(path: Path, out_dir: Path, rel_path: str) -> dict[str, Any]:
                 watertight = watertight and bool(mesh.is_watertight)
                 winding = winding and bool(mesh.is_winding_consistent)
             if nodes:
-                parts_meta.append({"name": label, "nodes": nodes, "colors": colors})
+                parts_meta.append({"name": label, "nodes": nodes, "colors": colors, "kind": "printed"})
+
+        simulation = None
+        spec = getattr(module, "ASSEMBLY_SPEC", None)
+        if spec is not None:
+            try:
+                simulation = assembly_layers(spec, scene, parts_meta, Path(td))
+            except Exception as exc:
+                simulation = {"error": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc(limit=8)}
 
     if not all_meshes:
         raise RuntimeError("Model produced no geometry.")
@@ -384,6 +482,7 @@ def export_model(path: Path, out_dir: Path, rel_path: str) -> dict[str, Any]:
         "warnings": warnings,
         "metrics": metrics,
         "parts": parts_meta,
+        "simulation": simulation,
         "files": {
             "glb": "model.glb",
             "thumb": "thumb.png",
@@ -434,6 +533,7 @@ def run(repo: Path, out: Path, only: list[str], force: bool) -> int:
     out.mkdir(parents=True, exist_ok=True)
     models_root = out / "models"
     shared = shared_inputs(repo)
+    sim_inputs = simulator_inputs(repo)
     head = _git(repo, "rev-parse", "HEAD")
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -450,7 +550,8 @@ def run(repo: Path, out: Path, only: list[str], force: bool) -> int:
     for i, stem in enumerate(model_paths):
         path = model_paths[stem]
         rel = path.relative_to(repo).as_posix()
-        key = cache_key(path, model_dependencies(path, model_paths), shared)
+        inputs = shared + (sim_inputs if declares_assembly_spec(path) else [])
+        key = cache_key(path, model_dependencies(path, model_paths), inputs)
         bundle = models_root / stem / key
         meta_path = bundle / "meta.json"
 

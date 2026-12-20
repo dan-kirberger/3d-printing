@@ -5,6 +5,7 @@ A web app for this repo. It builds every `models/*.py` and lets you browse them 
 - **Projects**: the projects in `MODELS.md`, grouped by status, with each model's thumbnail and its *Next step* line.
 - **Models**: every script, searchable, with PASS/WARN/FAIL from the same checks as `tools/validate_models.py`.
 - **Model page**: orbit the model on an X2D 256 mm plate grid. You can toggle parts, solo one, explode assemblies, cut the model at a height, and switch on X-ray. It shows size, grams, X2D fit, bed contact and overhangs, and has STEP / 3MF / STL / GLB downloads.
+- **Electronics and cables**: assemblies with an `ASSEMBLY_SPEC` (the LLM Deck today) also show their boards from the vendors' STEP files, plus each cable along the route the simulator found, coloured by its slack check. There are *Printed / Electronics / Cables* layer toggles; X-ray fades just the printed shell. A Simulation panel lists the `simulate_assembly` results, including each cable's length and slack.
 - **Library**: the `studio` Unraid share. Upload by dragging files onto the page, make folders, and view STL / 3MF / OBJ / GLB / PLY files in the same viewer (with their measured size).
 
 It runs on the Unraid server. The container keeps a clone of this repo in `/data/repo` and checks GitHub every 5 minutes. When there's a new commit it pulls and rebuilds only the models whose inputs changed. A model's inputs are its file, the model files it imports, `models/lib/` and the export tools. A full rebuild of all 42 models takes about a minute.
