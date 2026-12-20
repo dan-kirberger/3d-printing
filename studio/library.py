@@ -93,7 +93,16 @@ OWNER = (int(os.environ.get("STUDIO_UID", "99")), int(os.environ.get("STUDIO_GID
 
 
 def give_to_share_owner(path: Path) -> None:
-    """When running as root (the Unraid default), hand new files to the share's owner."""
+    """Make a new file or folder editable over SMB, the way Unraid's *New Permissions* tool does.
+
+    SMB users aren't `nobody`, so owner-only bits (Python's default 644/755) would let them read
+    but not rename or delete. Folders get 777 and files 666, and when running as root (the Unraid
+    default) the owner becomes nobody:users.
+    """
+    try:
+        os.chmod(path, 0o777 if path.is_dir() else 0o666)
+    except OSError:
+        pass
     if hasattr(os, "geteuid") and os.geteuid() == 0:
         try:
             os.chown(path, *OWNER)

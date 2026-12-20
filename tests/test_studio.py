@@ -127,6 +127,18 @@ def test_safe_name_and_unique_path(tmp_path):
     assert library.unique_path(tmp_path, "part.stl").name == "part (3).stl"
 
 
+@pytest.mark.skipif(not hasattr(__import__("os"), "geteuid"), reason="POSIX permission bits")
+def test_new_files_are_editable_by_any_smb_user(tmp_path):
+    f = tmp_path / "upload.stl"
+    f.write_text("solid")
+    d = tmp_path / "folder"
+    d.mkdir()
+    library.give_to_share_owner(f)
+    library.give_to_share_owner(d)
+    assert f.stat().st_mode & 0o777 == 0o666
+    assert d.stat().st_mode & 0o777 == 0o777
+
+
 def test_listing_sorts_folders_first_and_hides_dotfiles(tmp_path):
     (tmp_path / "zfolder").mkdir()
     (tmp_path / "a.stl").write_text("solid")
