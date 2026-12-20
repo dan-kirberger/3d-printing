@@ -6,12 +6,11 @@ A web app on the Unraid server, reached over Tailscale. It builds every model in
 **As of 2026-12-20:** milestone 1 is **deployed on Unraid** from the Unraid template, with image `ghcr.io/dan-kirberger/studio`, which is publicly pullable. It's reachable at `https://studio.<tailnet>.ts.net` through Tailscale Serve, which passes the caller's tailnet identity, and on the LAN at port `8790`. The first build on Unraid built all 42 models with 0 failures in about 70 s. The library is mounted from `/mnt/user/studio`, which is the same share as `S:\` on the Windows PC.
 
 **Next steps, in order**
-1. Setup is finished (key expiry off, permissions and git polling verified on 2026-12-20). The next work is the electronics and cables layers, below.
+1. Setup is finished (key expiry off, permissions and git polling verified on 2026-12-20). Electronics and cable layers are done (v2). Deploying them to Unraid needs the image update (*Check for Updates → apply update*), and the first build after it takes about 4–5 min because every bundle rebuilds and the LLM Deck re-simulates.
 2. Reinstall the template from the repo if it changes: `wget -O /boot/config/plugins/dockerMan/templates-user/my-studio.xml https://raw.githubusercontent.com/dan-kirberger/3d-printing/main/studio/unraid/studio.xml` in the Unraid terminal.
-3. **Electronics and cables in the viewer** (asked for 2026-12-20): `build()` of an assembly returns only the printed parts. The vendor boards and cable routes live in `ASSEMBLY_SPEC` (hardware placed from verified vendor STEP files, `cables` as 3D polylines with bend radius). Plan: when a model has an `ASSEMBLY_SPEC`, the exporter adds each hardware solid as an extra part, plus each cable as a tube mesh along its route, tagged `kind: electronics` / `kind: cable` in `meta.json`. The viewer gets *Printed / Electronics / Cables* layer toggles, and the cables show bend-radius or slack warnings from the simulator in colour. Start with `llm_deck_assembly` and `t300rs_case_assembly`.
-4. Milestone 2, assembly playback: have `simulate_assembly` write each `ASSEMBLY_SPEC` insertion path as keyframe JSON, then play/scrub it in the viewer. Add a drag-to-fit mode locked to the insertion axis, with live collision highlighting (three-mesh-bvh).
-5. Milestone 3, effort scorecard: get real print time and grams from a headless slicer in the container (OrcaSlicer CLI is the easiest on Linux; Bambu Studio CLI on the desktop as an alternative). Add fit risk (unproven clearances, snap fits, fit tests) and design effort from git history.
-6. Milestone 4, workhorse GPU tasks (separate repo `D:\t3\workhorse`): image-to-3D (Hunyuan3D / TRELLIS) for reference meshes from photos, Blender turntables, and vision-model review of render sheets. Each one is a new module in workhorse's `tasks/`, called with its `X-Token` / `X-Wait` / 503 contract over the LAN.
+3. Milestone 2, assembly playback: have `simulate_assembly` write each `ASSEMBLY_SPEC` insertion path as keyframe JSON, then play/scrub it in the viewer. Add a drag-to-fit mode locked to the insertion axis, with live collision highlighting (three-mesh-bvh).
+4. Milestone 3, effort scorecard: get real print time and grams from a headless slicer in the container (OrcaSlicer CLI is the easiest on Linux; Bambu Studio CLI on the desktop as an alternative). Add fit risk (unproven clearances, snap fits, fit tests) and design effort from git history.
+5. Milestone 4, workhorse GPU tasks (separate repo `D:\t3\workhorse`): image-to-3D (Hunyuan3D / TRELLIS) for reference meshes from photos, Blender turntables, and vision-model review of render sheets. Each one is a new module in workhorse's `tasks/`, called with its `X-Token` / `X-Wait` / 503 contract over the LAN.
 
 **What works today**
 - Exporter, API, UI, library uploads (to a scratch folder): **checked locally**, plus `tests/test_studio.py`
@@ -40,6 +39,11 @@ docker build -f studio/Dockerfile -t studio:dev .
 - Should the studio show each project's `S:\projects\<project>\` folder (photos, print results) on its project card?
 
 ## History
+### v2 — 2026-12-20 — electronics and cable layers (checked locally)
+- **Why:** to see the boards and cables inside the enclosures, not just the printed shell.
+- **Changed:** for models with an `ASSEMBLY_SPEC`, the exporter adds each `HardwareRef` (vendor STEP, placed like the simulator does) as an `electronics` part, runs `simulate_assembly` (no video), and adds each routed cable as a tube coloured by its slack check (`cable` parts). `meta.json` gets `kind` / `info` per part and a `simulation` block with check counts, messages and cable lengths and slack. The viewer has *Printed / Electronics / Cables* layer toggles, grouped parts with port and slack info, hover tooltips with that info, and a Simulation panel. X-ray fades only the printed parts and is on by default when electronics are present; cables stay put when exploding. Simulator files are part of the cache key only for specced models.
+- **Result:** LLM Deck shows 4 boards and 3 cables (slack +17 / +26 / +61 mm), 45 pass / 1 warn. Export of that model takes about 3 min (the simulation), cached afterwards. Only `llm_deck_assembly` and `bt_gantry_assembly` have specs today; the T300RS case has no `ASSEMBLY_SPEC`, so no electronics show for it.
+
 ### v1 deployed — 2026-12-20 — running on Unraid
 - **Changed:** installed the Unraid template. The image comes from the `Studio image` workflow on `main`.
 - **Result:** live over Tailscale and the LAN; 42/42 models built on the server.

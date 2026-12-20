@@ -182,13 +182,53 @@ function controlsHtml(nParts) {
     <div class="ctl"><label for="section">Cut height</label><input type="range" id="section" min="0" max="1" step="0.005" value="1"><output id="section-o">off</output></div>`;
 }
 
+const KIND_LABEL = { printed: 'Printed', electronics: 'Electronics', cable: 'Cables' };
+const kindsOf = (parts) => ['printed', 'electronics', 'cable'].filter((k) => parts.some((p) => (p.kind || 'printed') === k));
+
 function partsHtml(parts) {
-  return `<ul class="parts" id="parts">${parts.map((p, i) => {
+  const kinds = kindsOf(parts);
+  const row = (p, i) => {
     const c = (p.colors && p.colors[0]) || [0.24, 0.72, 0.56];
     const sw = `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`;
-    return `<li data-i="${i}"><label><input type="checkbox" checked data-i="${i}"><span class="sw" style="background:${sw}"></span>${esc(pretty(p.name))}</label>
+    const info = p.info ? `<span class="info">${esc(p.info)}</span>` : '';
+    return `<li data-i="${i}" data-kind="${p.kind || 'printed'}"><label><input type="checkbox" checked data-i="${i}"><span class="sw${p.kind === 'cable' ? ' cable' : ''}" style="background:${sw}"></span><span>${esc(pretty(p.name))}${info}</span></label>
       <button class="solo ghost" data-solo="${i}" title="Show only this part (again to show all)">solo</button></li>`;
-  }).join('')}</ul>`;
+  };
+  const items = kinds.length > 1
+    ? kinds.flatMap((k) => [`<li class="kind-h">${KIND_LABEL[k]}</li>`, ...parts.map((p, i) => ((p.kind || 'printed') === k ? row(p, i) : '')).filter(Boolean)])
+    : parts.map(row);
+  return `<ul class="parts" id="parts">${items.join('')}</ul>`;
+}
+
+function layersHtml(parts) {
+  const kinds = kindsOf(parts);
+  if (kinds.length < 2) return '';
+  return `<div class="layers">${kinds.map((k) => {
+    const n = parts.filter((p) => (p.kind || 'printed') === k).length;
+    return `<label><input type="checkbox" checked data-layer="${k}"> ${KIND_LABEL[k]} <span class="small">${n}</span></label>`;
+  }).join('')}</div>`;
+}
+
+function simulationHtml(sim) {
+  if (!sim) return '';
+  if (sim.error) {
+    return `<section><h4>Simulation</h4><ul class="checks"><li class="err">The simulator failed: ${esc(sim.error)}</li></ul>
+      ${sim.traceback ? `<details class="trace"><summary class="small">Traceback</summary><pre>${esc(sim.traceback)}</pre></details>` : ''}</section>`;
+  }
+  const c = sim.counts || {};
+  const pills = ['PASS', 'WARN', 'FAIL', 'SKIP'].filter((s) => c[s]).map((s) => `<span class="pill sim-${s}">${c[s]} ${s.toLowerCase()}</span>`).join(' ');
+  const cls = { PASS: 'ok', WARN: 'warn', FAIL: 'err', SKIP: '' };
+  const notable = sim.checks.filter((k) => k.status === 'WARN' || k.status === 'FAIL');
+  const cables = (sim.cables || []).map((k) => `<li class="${cls[k.status] || ''}"><b>${esc(pretty(k.id))}</b>: ${fmt(k.length_mm, 0)} mm cable, routed ${fmt(k.routed_mm, 0)} + ${fmt(k.bend_mm, 0)} mm bends, <b>slack ${k.slack_mm >= 0 ? '+' : ''}${fmt(k.slack_mm)} mm</b></li>`).join('');
+  const byCat = {};
+  for (const k of sim.checks) (byCat[k.category] ||= []).push(k);
+  const all = Object.entries(byCat).map(([cat, ks]) => `<h5>${esc(cat)}</h5><ul class="checks">${ks.map((k) => `<li class="${cls[k.status] || ''}">${esc(k.message)}</li>`).join('')}</ul>`).join('');
+  return `<section><h4>Simulation</h4>
+    <p class="small" style="margin-bottom:8px">${pills} · ${fmt(sim.elapsed_s, 0)} s in <code>simulate_assembly</code></p>
+    ${notable.length ? `<ul class="checks">${notable.map((k) => `<li class="${cls[k.status]}">${esc(k.message)}</li>`).join('')}</ul>` : ''}
+    ${cables ? `<h5>Cables</h5><ul class="checks">${cables}</ul>` : ''}
+    <details class="all-checks"><summary class="small">All ${sim.checks.length} checks</summary>${all}</details>
+  </section>`;
 }
 
 function hudHtml() {
@@ -220,22 +260,27 @@ function wireViewer(v, root) {
     root.querySelector('#section-o').textContent = +sec.value >= 0.999 ? 'off' : `${z.toFixed(1)} mm`;
   });
   const parts = root.querySelector('#parts');
+  root.querySelector('.layers')?.addEventListener('change', (e) => {
+    const vis = v.setLayer(e.target.dataset.layer, e.target.checked);
+    parts?.querySelectorAll('input[type=checkbox]').forEach((cb) => { cb.checked = vis[+cb.dataset.i]; });
+  });
   if (parts) {
     parts.addEventListener('change', (e) => { const i = +e.target.dataset.i; v.setPartVisible(i, e.target.checked); });
     parts.addEventListener('click', (e) => {
       const b = e.target.closest('[data-solo]');
       if (!b) return;
       const vis = v.solo(+b.dataset.solo);
-      parts.querySelectorAll('input[type=checkbox]').forEach((cb, i) => { cb.checked = vis[i]; });
+      parts.querySelectorAll('input[type=checkbox]').forEach((cb) => { cb.checked = vis[+cb.dataset.i]; });
     });
-    parts.addEventListener('mouseover', (e) => { const li = e.target.closest('li'); if (li) v.highlight(+li.dataset.i); });
+    parts.addEventListener('mouseover', (e) => { const li = e.target.closest('li[data-i]'); if (li) v.highlight(+li.dataset.i); });
     parts.addEventListener('mouseleave', () => v.highlight(-1));
   }
   const tip = root.querySelector('#tip');
   v.onHover = (i, at) => {
     root.querySelectorAll('#parts li').forEach((li) => li.classList.toggle('hot', +li.dataset.i === i));
     if (i < 0 || !at) { tip.style.display = 'none'; return; }
-    tip.textContent = pretty(v.parts[i].name);
+    const info = v.parts[i].info ? ` · ${v.parts[i].info}` : '';
+    tip.textContent = pretty(v.parts[i].name) + info;
     tip.style.display = 'block';
     tip.style.left = `${at.x + 14}px`;
     tip.style.top = `${at.y + 10}px`;
@@ -263,7 +308,8 @@ async function viewModel(name) {
         ${m.traceback ? `<details class="trace"><summary class="small">Traceback</summary><pre>${esc(m.traceback)}</pre></details>` : ''}</section>
       ${m.metrics ? `<section><h4>Print</h4>${statsHtml(m)}</section>` : ''}
       ${m.parts?.length ? `<section><h4>View</h4>${controlsHtml(m.parts.length)}</section>` : ''}
-      ${m.parts?.length > 1 ? `<section><h4>Parts (${m.parts.length})</h4>${partsHtml(m.parts)}</section>` : ''}
+      ${m.parts?.length > 1 ? `<section><h4>Parts (${m.parts.length})</h4>${layersHtml(m.parts)}${partsHtml(m.parts)}</section>` : ''}
+      ${simulationHtml(m.simulation)}
       ${files.step ? `<section><h4>Download</h4><div class="downloads">${dl('step', 'STEP', true)}${dl('3mf', '3MF')}${dl('stl', 'STL')}${dl('glb', 'GLB')}</div>
         <p class="small" style="margin-top:8px">STEP drags straight into Bambu Studio.</p></section>` : ''}
       ${lc ? `<section><h4>Last change</h4><p class="small">${esc(lc.subject)}<br><code>${esc(lc.commit.slice(0, 7))}</code> · ${esc(new Date(lc.date).toLocaleString())}</p></section>` : ''}
@@ -276,7 +322,12 @@ async function viewModel(name) {
   wireViewer(v, root);
   try {
     await v.loadBundle(bundleUrl(m, files.glb), m);
+    v.parts.forEach((p, i) => { p.info = m.parts[i]?.info || ''; });
     document.getElementById('loading')?.remove();
+    if (v.hasElectronics()) { // the point of the electronics layer is seeing inside
+      v.setXray(true);
+      root.querySelector('[data-hud="xray"]').classList.add('on');
+    }
   } catch (err) {
     document.getElementById('loading').textContent = `Couldn't load the model: ${err.message}`;
   }

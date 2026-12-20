@@ -190,6 +190,18 @@ h2 { font-size: 15px; text-transform: uppercase; letter-spacing: 0.06em; color: 
 .parts label { display: flex; align-items: center; gap: 8px; flex: 1; cursor: pointer; overflow-wrap: anywhere; }
 .parts .sw { width: 12px; height: 12px; border-radius: 3px; flex: none; border: 1px solid rgb(0 0 0 / 15%); }
 .parts .solo { font-size: 12px; padding: 1px 7px; }
+.parts li.kind-h { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 8px 4px 2px; }
+.parts li.kind-h:first-child { padding-top: 0; }
+.parts .info { display: block; font-size: 11.5px; color: var(--muted); }
+.parts .sw.cable { border-radius: 6px; height: 5px; }
+.layers { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13.5px; margin-bottom: 10px; }
+.layers label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.side h5 { margin: 12px 0 6px; font-size: 12.5px; color: var(--muted); font-weight: 600; text-transform: capitalize; }
+.all-checks { margin-top: 10px; }
+.all-checks summary { cursor: pointer; }
+.pill.sim-PASS { background: color-mix(in srgb, var(--pass) 16%, transparent); color: var(--pass); }
+.pill.sim-WARN { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.pill.sim-FAIL { background: color-mix(in srgb, var(--fail) 16%, transparent); color: var(--fail); }
 .ctl { display: grid; grid-template-columns: 90px 1fr auto; align-items: center; gap: 8px; font-size: 13.5px; margin-bottom: 6px; }
 .ctl input[type=range] { width: 100%; accent-color: var(--accent); }
 .ctl output { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; min-width: 52px; text-align: right; }
