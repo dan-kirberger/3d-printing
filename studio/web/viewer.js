@@ -823,6 +823,40 @@ export class Viewer {
     return { size: this.size, triangles: Math.round(tris), parts: this.parts.length };
   }
 
+  inspectState() {
+    this.root.updateMatrixWorld(true);
+    const parts = {};
+    for (const p of this.parts) {
+      const box = new THREE.Box3().setFromObject(p.group);
+      const pos = p.group.position;
+      parts[p.name] = {
+        name: p.name,
+        kind: p.kind,
+        visible: p.group.visible,
+        position: [pos.x, pos.y, pos.z],
+        worldMin: box.isEmpty() ? null : [box.min.x, box.min.y, box.min.z],
+        worldMax: box.isEmpty() ? null : [box.max.x, box.max.y, box.max.z],
+        emissiveHex: p.meshes.map((m) => m.material.emissive.getHex()),
+      };
+    }
+    return {
+      asmTime: this._asmTime,
+      asmPlaying: this._asmPlaying,
+      dragMode: this.dragMode,
+      dragSelected: this._dragSelected,
+      dragProgress: Object.fromEntries(this._dragProgress),
+      collidingParts: [...this._collidingParts],
+      detentHighlight: this._detentHighlight,
+      parts,
+    };
+  }
+
+  capturePngDataUrl() {
+    this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+    return this.renderer.domElement.toDataURL('image/png');
+  }
+
   dispose() {
     cancelAnimationFrame(this._raf);
     this._resize.disconnect();

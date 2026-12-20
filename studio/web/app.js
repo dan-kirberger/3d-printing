@@ -62,8 +62,18 @@ function tile(m, big = false) {
   </a>`;
 }
 
+function exposeViewer(v) {
+  window.__studioViewer = v
+    ? Object.freeze({
+      state: () => v.inspectState(),
+      capturePngDataUrl: () => v.capturePngDataUrl(),
+    })
+    : null;
+}
+
 function disposeViewer() {
   if (state.viewer) { state.viewer.dispose(); state.viewer = null; }
+  exposeViewer(null);
 }
 
 // ---- views --------------------------------------------------------------------
@@ -457,6 +467,7 @@ async function viewModel(name) {
   const root = $view.querySelector('.model-page');
   const v = new Viewer(document.getElementById('viewer'));
   state.viewer = v;
+  exposeViewer(v);
   wireViewer(v, root);
   try {
     const [asm] = await Promise.all([
@@ -559,6 +570,7 @@ async function viewFile(path) {
     </aside></div>`;
   const v = new Viewer(document.getElementById('viewer'));
   state.viewer = v;
+  exposeViewer(v);
   try {
     await v.loadFile(libUrl(path), ext);
     document.getElementById('loading')?.remove();

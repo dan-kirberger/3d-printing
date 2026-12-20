@@ -11,12 +11,11 @@ A web app on the Unraid server, reached over Tailscale. It builds every model in
 3. Milestone 3, print effort scorecard: [#25](https://github.com/dan-kirberger/3d-printing/issues/25).
 4. Milestone 4, workhorse GPU tasks: [#26](https://github.com/dan-kirberger/3d-printing/issues/26).
 5. Project pages with issues, handoff doc and share photos: [#27](https://github.com/dan-kirberger/3d-printing/issues/27).
-6. Playwright browser E2E tests for the 3D viewer, playback, and drag-to-fit: [#39](https://github.com/dan-kirberger/3d-printing/issues/39).
 
 All studio follow-ups are GitHub issues labelled `studio`; the issue holds the detail, this list holds the order. Private setup details (server name, addresses, SMB user, update steps) are in `S:\projects\studio\NOTES.md`.
 
 **What works today**
-- Exporter, API, UI, library uploads (to a scratch folder): **checked locally**, plus `tests/test_studio.py`
+- Exporter, API, UI, library uploads (to a scratch folder): **checked locally**, plus `tests/test_studio.py` and Playwright browser E2E tests in `tests/test_studio_e2e.py`
 - Docker image on Unraid, Tailscale Serve with identity, LAN port, first build from the managed clone: **verified on Unraid** 2026-12-20
 - Uploads over Tailscale and from a phone, SMB-editable uploads (files `Everyone:(R,W)`, folders `Everyone:(F)` from Windows), git polling (merge of #22 picked up and rebuilt in about 1 s, all 42 from the cache): **verified on Unraid** 2026-12-20
 
@@ -27,12 +26,13 @@ All studio follow-ups are GitHub issues labelled `studio`; the issue holds the d
 | App (FastAPI) | `studio/app.py`, `studio/builder.py`, `studio/library.py`, `studio/config.py` |
 | UI | `studio/web/` (`app.js` views + router, `viewer.js` three.js viewer) |
 | Image / deploy | `studio/Dockerfile`, `studio/compose.yaml`, `studio/unraid/studio.xml`, `.github/workflows/studio-image.yml` |
-| Tests | `tests/test_studio.py` |
+| Tests | `tests/test_studio.py`, `tests/test_studio_e2e.py` |
 
 ```bash
 uv run python tools/studio_export.py         # expect "Done: N built, M cached, 0 failed"
 uv run python -m studio                      # http://localhost:8790
 uv run pytest tests/test_studio.py -q
+uv run pytest tests/test_studio_e2e.py -v    # requires `uv run playwright install chromium`
 docker build -f studio/Dockerfile -t studio:dev .
 ```
 
@@ -41,6 +41,11 @@ docker build -f studio/Dockerfile -t studio:dev .
 - Is there a URL scheme for "Open in Bambu Studio" from the desktop browser? Unverified, so not in the UI; tracked in #27.
 
 ## History
+### v3.1 — 2026-12-20 — Playwright browser E2E tests (#39, checked locally)
+- **Why:** catch browser/Three.js regressions (scrubber state sync, CDN importmap loading, `three-mesh-bvh` collision highlighting, WebGL canvas rendering) automatically in CI without building slow real models.
+- **Changed:** added `playwright` (`e2e` dependency group, enabled in `default-groups`, excluded from `studio/Dockerfile`) and `e2e` pytest marker in `pyproject.toml`, exposed a frozen read-only `window.__studioViewer` inspection/capture hook in `studio/web/viewer.js` and `studio/web/app.js`, wrote `tests/test_studio_e2e.py` against a fast 2-box synthetic `ASSEMBLY_SPEC` served by the real FastAPI app on an ephemeral port under headless Chromium + SwiftShader WebGL, and added a parallel `studio-e2e` CI job in `.github/workflows/ci.yml`.
+- **Result:** all 5 browser E2E tests (clean load, scrubber sync + 3D pose, play/pause/replay completion, drag-to-fit + BVH clash red emissive highlighting + reset, non-blank WebGL render diff) pass locally in ~12 s.
+
 ### v3 — 2026-12-20 — assembly playback and drag-to-fit (#24, checked locally)
 - **Why:** watch multi-part assemblies go together in the browser and slide parts along their insertion axes with live collision highlighting to feel where they bind.
 - **Changed:** added `export_assembly_keyframes` in `tools/sim/kinematics.py` to serialize `ASSEMBLY_SPEC` insertion paths (`delta`, `rotation_deg`, `insertion_order`, `rides_with`, `expect_detent` / detent timing, cable endpoint visibility) into `assembly.json` in each specced model bundle. `tools/studio_export.py` (bumped to `EXPORT_VERSION = 4`) now meshes printed parts from `spec.parts` for specced assemblies (and preserves parent `Compound.location` when unwrapping child bodies) so every GLB part ID and world pose matches `ASSEMBLY_SPEC` 1-to-1 while preserving multi-color leaf shading (e.g., `gantry_tower` and `gantry_tray`). Added `three-mesh-bvh` to `studio/web/index.html`, playback/scrubbing with step labels and detent snap/click feedback plus axis-constrained drag-to-fit with live BVH collision highlighting (amber for detent contact, red for hard clash) in `studio/web/viewer.js` and `studio/web/app.js`.
