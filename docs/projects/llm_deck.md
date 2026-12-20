@@ -8,11 +8,11 @@ USB-C desk console for an LLM coding app: OLED session counter, two alarm domes 
 **As of 2026-12-17 (evening):** the deck is assembled with the strip in place and printed domes in an opaque filament (the user is printing new domes). Firmware v0.2.1 (protocol v2) is flashed and was driven by `mock_host.py` on the MacBook. Knob press and twist are coded but **not yet confirmed on hardware** (no one pressed the knob during the test).
 
 **Next steps, in order**
-1. Run `uv run firmware/llm_deck/mock_host.py`, press and twist the knob, and confirm `open_needs_you` / `page` / `mute` events arrive. Check twist direction and whether one detent moves one page.
-2. Re-tune `COLOR_NEEDS_YOU` / `COLOR_UNREAD` once the new domes are printed.
-3. Write the real host app with `firmware/llm_deck/deck_client.py` (Python + pyserial). The personal app name and labels stay in the private share.
+1. Run `uv run firmware/llm_deck/mock_host.py`, press and twist the knob, and confirm `open_needs_you` / `page` / `mute` events arrive. Check twist direction and whether one detent moves one page. [#28](https://github.com/dan-kirberger/3d-printing/issues/28)
+2. Re-tune `COLOR_NEEDS_YOU` / `COLOR_UNREAD` once the new domes are printed. [#28](https://github.com/dan-kirberger/3d-printing/issues/28)
+3. Write the real host app with `firmware/llm_deck/deck_client.py` (Python + pyserial). The personal app name and labels stay in the private share. [#29](https://github.com/dan-kirberger/3d-printing/issues/29)
 4. Work mode is **on** (`WORK_STEALTH_MODE = True`, flashed 2026-12-17): the deck is one serial port, no drive. To deploy, first send `{"dev_mode": true}` on the data port (or hold the knob while plugging in), then deploy; the next reboot returns to work mode. The user is testing it on the work computer next.
-5. Possible third page: pull request stats (mergeable, has review feedback). Not designed.
+5. Possible third page: pull request stats (mergeable, has review feedback). Not designed; noted in [#29](https://github.com/dan-kirberger/3d-printing/issues/29).
 
 **What works today**
 - LED map (verified on hardware 2026-12-17 with a per-LED color test): dome LEDs are `3–5` and `9–11` (0-based); the strip is longer than 8. Brightness pinned at 100%.
@@ -42,6 +42,7 @@ uv run pytest -q
 Expected simulation result: no failures, and one deliberate warning (the knob pulls off by friction).
 
 ## Open questions
+Checklist for these on the printed v3.2: [#30](https://github.com/dan-kirberger/3d-printing/issues/30).
 - **LED strip wire joint.** The strip is measured, but the bend next to it is only modeled: the first LED section curves down the left wall at about `5 mm` radius. Check that it bends without stressing the joint. The plugs and the `5 mm` cable jacket must come off; they do not fit past the faceplate.
 - **Faceplate feel with the shell on.** It is loose on the bare sled, and the whole front flexes a little on a knob press. The simulation gives `0.2 mm` of play once the shell is on; confirm on the print before adding any clip.
 - **Cable slack.** The Feather-OLED cable bows out past the tray wall, where the shell could catch it. The OLED-encoder cable shows through the floor opening under the faceplate.

@@ -90,6 +90,12 @@ This workspace is a cross-platform (macOS + Windows) parametric CAD and prototyp
 - **Before changing a project**, read its doc, especially *Start here*, *Open questions*, and *Decisions*. If it has none, start one from the template in `docs/projects/README.md`.
 - **Before ending any session that changed a project**, update *Start here* (state, next steps, unfinished work) and add a history entry for any design change, print result, or dropped approach. Mark results as **printed**, **simulated**, or **assumed**, and never assume a designed version was printed.
 - **When the user reports how a print fits**, record it there, and add reusable clearances to the Calibration Log below.
+- **Where things are recorded** (one home each, so nothing lives only in chat):
+  - **To-dos, ideas, bugs, prints to do**: GitHub issues, labelled with the project (`studio`, `llm-deck`, `kitchen`, `controller-stand`, `garage`, `battletech`, `t300rs`, `charging-stand`, …) plus `idea`, `bug` or `print` where it fits. Open one for any follow-up you leave behind, and close it with the PR that finishes it. Long brainstorm lists stay in the hub docs (`docs/garage_ideas.md` etc.); file an issue when an idea is picked.
+  - **Current state and order of work**: the project's handoff doc. Its *Next steps* link the issues rather than copy them.
+  - **What changed and why**: PR descriptions and commit messages, plus a history entry in the handoff doc for design changes and print results.
+  - **Rules and how-tos**: this file and `.agents/skills/`.
+  - **Anything private or bulky** (photos, measurements, personal names, server names and addresses, credentials): `S:\projects\<project>\` on the `studio` share, never the repo, issues or PRs.
 
 ## Mandatory Visual Verification Loop
 Before telling the user a part is ready to print:

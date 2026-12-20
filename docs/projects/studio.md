@@ -8,9 +8,12 @@ A web app on the Unraid server, reached over Tailscale. It builds every model in
 **Next steps, in order**
 1. Setup is finished (key expiry off, permissions and git polling verified on 2026-12-20). Electronics and cable layers are done (v2). Deploying them to Unraid needs the image update (*Check for Updates → apply update*), and the first build after it takes about 4–5 min because every bundle rebuilds and the LLM Deck re-simulates.
 2. Reinstall the template from the repo if it changes: `wget -O /boot/config/plugins/dockerMan/templates-user/my-studio.xml https://raw.githubusercontent.com/dan-kirberger/3d-printing/main/studio/unraid/studio.xml` in the Unraid terminal.
-3. Milestone 2, assembly playback: have `simulate_assembly` write each `ASSEMBLY_SPEC` insertion path as keyframe JSON, then play/scrub it in the viewer. Add a drag-to-fit mode locked to the insertion axis, with live collision highlighting (three-mesh-bvh).
-4. Milestone 3, effort scorecard: get real print time and grams from a headless slicer in the container (OrcaSlicer CLI is the easiest on Linux; Bambu Studio CLI on the desktop as an alternative). Add fit risk (unproven clearances, snap fits, fit tests) and design effort from git history.
-5. Milestone 4, workhorse GPU tasks (separate repo `D:\t3\workhorse`): image-to-3D (Hunyuan3D / TRELLIS) for reference meshes from photos, Blender turntables, and vision-model review of render sheets. Each one is a new module in workhorse's `tasks/`, called with its `X-Token` / `X-Wait` / 503 contract over the LAN.
+3. Milestone 2, assembly playback and drag-to-fit: [#24](https://github.com/dan-kirberger/3d-printing/issues/24).
+4. Milestone 3, print effort scorecard: [#25](https://github.com/dan-kirberger/3d-printing/issues/25).
+5. Milestone 4, workhorse GPU tasks: [#26](https://github.com/dan-kirberger/3d-printing/issues/26).
+6. Project pages with issues, handoff doc and share photos: [#27](https://github.com/dan-kirberger/3d-printing/issues/27).
+
+All studio follow-ups are GitHub issues labelled `studio`; the issue holds the detail, this list holds the order. Private setup details (server name, addresses, SMB user, update steps) are in `S:\projects\studio\NOTES.md`.
 
 **What works today**
 - Exporter, API, UI, library uploads (to a scratch folder): **checked locally**, plus `tests/test_studio.py`
@@ -34,9 +37,8 @@ docker build -f studio/Dockerfile -t studio:dev .
 ```
 
 ## Open questions
-- Is OrcaSlicer's CLI close enough to Bambu Studio for X2D time and grams estimates, or should slicing run on the Windows box?
-- Bambu Studio's "open in Bambu Studio" link handler: is there a URL scheme we can call from the browser on the desktop? (Unverified, so it's not in the UI.)
-- Should the studio show each project's `S:\projects\<project>\` folder (photos, print results) on its project card?
+- Is OrcaSlicer's CLI close enough to Bambu Studio for X2D time and grams? Tracked in #25.
+- Is there a URL scheme for "Open in Bambu Studio" from the desktop browser? Unverified, so not in the UI; tracked in #27.
 
 ## History
 ### v2 — 2026-12-20 — electronics and cable layers (checked locally)
