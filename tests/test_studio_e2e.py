@@ -1,0 +1,382 @@
+"""Playwright browser E2E smoke tests for the Studio 3D viewer, playback, and drag-to-fit."""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+import socket
+import sys
+import threading
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import httpx
+import numpy as np
+import pytest
+import uvicorn
+from PIL import Image
+from playwright.sync_api import Page, sync_playwright
+
+from studio.app import create_app
+from studio.config import Settings
+from tools import studio_export
+
+pytestmark = pytest.mark.e2e
+
+REPO = Path(__file__).resolve().parent.parent
+
+# Fast 2-box synthetic assembly (stationary base + sliding top lid with 0.5 mm seated gap).
+# Pushing u > 1.02 drives top_lid into base_unit for deterministic BVH clash testing.
+MINI_ASSEMBLY_SCRIPT = """
+from build123d import Box, Color, Compound, Location
+from models.lib.assembly_spec import AssemblySpec, InsertionStep, PartSpec
+
+
+def _build_base():
+    a = Box(20, 20, 6).moved(Location((0, 0, 3)))
+    a.color = Color(0.22, 0.25, 0.30)
+    b = Box(10, 10, 4).moved(Location((0, 0, 8)))
+    b.color = Color(0.45, 0.50, 0.56)
+    return Compound(children=[a, b])
+
+
+def _build_lid():
+    lid = Box(20, 20, 4).moved(Location((0, 0, 12.5)))
+    lid.color = Color(0.19, 0.71, 0.54)
+    return lid
+
+
+ASSEMBLY_SPEC = AssemblySpec(
+    name="mini_assembly",
+    parts=(
+        PartSpec(
+            id="base_unit",
+            builder=_build_base,
+            final_location=(0.0, -30.0, 0.0),
+            insertion_order=0,
+        ),
+        PartSpec(
+            id="top_lid",
+            builder=_build_lid,
+            final_location=(0.0, -30.0, 0.0),
+            insertion_order=1,
+            insertion_path=(
+                InsertionStep(delta=(0.0, 0.0, -25.0), steps=5, label="Lower lid onto base"),
+            ),
+        ),
+    ),
+)
+
+
+def build():
+    return Compound(
+        children=[
+            _build_base().moved(Location((0, -30, 0))),
+            _build_lid().moved(Location((0, -30, 0))),
+        ]
+    )
+"""
+
+CHROMIUM_ARGS = [
+    "--use-gl=angle",
+    "--use-angle=swiftshader",
+    "--enable-webgl",
+    "--ignore-gpu-blocklist",
+    "--enable-unsafe-swiftshader",
+]
+
+RED_CLASH_HEX = 0xB91C1C
+
+
+def _set_range(page: Page, selector: str, value: float) -> None:
+    """Set a range input's value and fire a bubbling `input` event (without focusing)."""
+    page.locator(selector).evaluate(
+        """(el, val) => {
+            el.value = String(val);
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        }""",
+        value,
+    )
+
+
+def _viewer_state(page: Page) -> dict[str, Any]:
+    return page.evaluate("() => window.__studioViewer.state()")
+
+
+def _decode_png_data_url(data_url: str) -> np.ndarray:
+    prefix = "data:image/png;base64,"
+    assert data_url.startswith(prefix), f"Expected PNG data URL, got {data_url[:40]!r}"
+    raw = base64.b64decode(data_url[len(prefix) :])
+    with Image.open(io.BytesIO(raw)) as img:
+        return np.asarray(img.convert("RGBA"))
+
+
+@pytest.fixture(scope="module")
+def studio_server_url(tmp_path_factory: pytest.TempPathFactory) -> str:
+    """Export the synthetic mini_assembly bundle and serve it via the real FastAPI app."""
+    root = tmp_path_factory.mktemp("studio_e2e")
+    script = root / "mini_assembly.py"
+    script.write_text(MINI_ASSEMBLY_SCRIPT, encoding="utf-8")
+
+    data_dir = root / "data"
+    out_dir = data_dir / "out"
+    bundle_dir = out_dir / "models" / "mini_assembly" / "e2e"
+    meta = studio_export.export_model(script, bundle_dir, "models/mini_assembly.py")
+    assert meta["status"] == "PASS"
+    assert meta["files"]["assembly"] == "assembly.json"
+    meta["key"] = "e2e"
+    meta["base"] = "models/mini_assembly/e2e/"
+
+    catalog = {
+        "version": studio_export.EXPORT_VERSION,
+        "commit": "e2e0000",
+        "commit_subject": "synthetic e2e fixture",
+        "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "github": "https://github.com/dan-kirberger/3d-printing",
+        "projects": [],
+        "project_docs": {},
+        "models": [meta],
+    }
+    (out_dir / "catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
+
+    settings = Settings(
+        repo=REPO,
+        data=data_dir,
+        library=None,
+        git_url=None,
+        git_branch="main",
+        poll_minutes=0,
+        build_on_start=False,
+        python=sys.executable,
+        version="e2e",
+        commit="e2e0000",
+    )
+    app = create_app(settings, background=False)
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(("127.0.0.1", 0))
+    sock.listen(128)
+    port = sock.getsockname()[1]
+
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    server = uvicorn.Server(config)
+    server.install_signal_handlers = lambda: None  # type: ignore[method-assign]
+
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+    thread.start()
+
+    base_url = f"http://127.0.0.1:{port}"
+    deadline = time.monotonic() + 10.0
+    while time.monotonic() < deadline:
+        try:
+            r = httpx.get(f"{base_url}/api/info", timeout=1.0)
+            if r.status_code == 200:
+                break
+        except httpx.HTTPError:
+            pass
+        time.sleep(0.05)
+    else:
+        server.should_exit = True
+        thread.join(timeout=5.0)
+        sock.close()
+        pytest.fail("Studio test server failed to start within 10 s")
+
+    try:
+        yield base_url
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5.0)
+        sock.close()
+
+
+@pytest.fixture(scope="module")
+def browser_context():
+    """Shared headless Chromium context with SwiftShader WebGL enabled."""
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True, args=CHROMIUM_ARGS)
+        context = browser.new_context(viewport={"width": 1280, "height": 800})
+        try:
+            yield context
+        finally:
+            context.close()
+            browser.close()
+
+
+@pytest.fixture
+def viewer_page(browser_context, studio_server_url: str):
+    """Open /#/m/mini_assembly on a fresh page and wait for the 3D scene + assembly bar."""
+    page = browser_context.new_page()
+    console_errors: list[str] = []
+    page_errors: list[str] = []
+
+    page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+    page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+    page.goto(f"{studio_server_url}/#/m/mini_assembly", wait_until="domcontentloaded")
+    page.locator("#loading").wait_for(state="detached", timeout=25_000)
+    page.locator("#asm-bar").wait_for(state="visible", timeout=10_000)
+    page.wait_for_function("() => Boolean(window.__studioViewer)", timeout=10_000)
+
+    try:
+        yield page, console_errors, page_errors
+    finally:
+        page.close()
+
+
+def test_clean_load_zero_errors(viewer_page):
+    page, console_errors, page_errors = viewer_page
+
+    assert console_errors == [], f"Console errors on load: {console_errors}"
+    assert page_errors == [], f"Page errors on load: {page_errors}"
+    assert page.locator("#asm-play").inner_text() == "↻ Replay"
+    assert "Assembled" in page.locator("#asm-step").inner_text()
+
+    st = _viewer_state(page)
+    assert set(st["parts"]) == {"base_unit", "top_lid"}
+    assert st["parts"]["base_unit"]["visible"] is True
+    assert st["parts"]["top_lid"]["visible"] is True
+    assert st["parts"]["top_lid"]["position"] == pytest.approx([0.0, 0.0, 0.0], abs=1e-3)
+
+
+def test_scrubber_sync_and_3d_pose(viewer_page):
+    page, console_errors, page_errors = viewer_page
+
+    # Scrub to t = 0.0 (start of insertion: +25 mm along Z)
+    _set_range(page, "#asm-scrub", 0.0)
+    assert float(page.locator("#asm-scrub").input_value()) == pytest.approx(0.0, abs=1e-3)
+    assert "Start" in page.locator("#asm-step").inner_text()
+
+    st0 = _viewer_state(page)
+    assert st0["asmTime"] == pytest.approx(0.0, abs=1e-3)
+    assert st0["parts"]["base_unit"]["position"] == pytest.approx([0.0, 0.0, 0.0], abs=1e-3)
+    assert st0["parts"]["top_lid"]["position"] == pytest.approx([0.0, 0.0, 25.0], abs=1e-3)
+    assert st0["parts"]["top_lid"]["worldMin"][2] == pytest.approx(35.5, abs=0.2)
+
+    # Scrub to t = 0.5 (halfway down: +12.5 mm along Z) — confirm no snap-back
+    _set_range(page, "#asm-scrub", 0.5)
+    assert float(page.locator("#asm-scrub").input_value()) == pytest.approx(0.5, abs=1e-3)
+    assert "Lower lid onto base" in page.locator("#asm-step").inner_text()
+
+    st50 = _viewer_state(page)
+    assert st50["asmTime"] == pytest.approx(0.5, abs=1e-3)
+    assert st50["parts"]["top_lid"]["position"] == pytest.approx([0.0, 0.0, 12.5], abs=1e-3)
+    assert st50["parts"]["top_lid"]["worldMin"][2] == pytest.approx(23.0, abs=0.2)
+
+    assert console_errors == []
+    assert page_errors == []
+
+
+def test_play_pause_and_replay_completion(viewer_page):
+    page, console_errors, page_errors = viewer_page
+
+    # Clicking Replay from t = 1.0 resets to 0.0 and begins playback
+    page.locator("#asm-play").click()
+    assert page.locator("#asm-play").inner_text() == "⏸ Pause"
+    assert _viewer_state(page)["asmPlaying"] is True
+
+    # Timeline advances smoothly past 0.15
+    page.wait_for_function("() => window.__studioViewer.state().asmTime >= 0.15", timeout=5_000)
+    mid = _viewer_state(page)
+    assert 0.15 <= mid["asmTime"] < 0.99
+    assert 0.0 < mid["parts"]["top_lid"]["position"][2] < 25.0
+
+    # Pause mid-playback and verify timeline holds steady
+    page.locator("#asm-play").click()
+    assert page.locator("#asm-play").inner_text() == "▶ Play"
+    t_paused = _viewer_state(page)["asmTime"]
+    assert _viewer_state(page)["asmPlaying"] is False
+    page.wait_for_timeout(250)
+    assert _viewer_state(page)["asmTime"] == pytest.approx(t_paused, abs=1e-3)
+
+    # Resume and wait for completion at t = 1.0
+    page.locator("#asm-play").click()
+    page.wait_for_function(
+        "() => !window.__studioViewer.state().asmPlaying && window.__studioViewer.state().asmTime >= 0.999",
+        timeout=12_000,
+    )
+    assert page.locator("#asm-play").inner_text() == "↻ Replay"
+    assert "Assembled" in page.locator("#asm-step").inner_text()
+    assert _viewer_state(page)["parts"]["top_lid"]["position"] == pytest.approx([0.0, 0.0, 0.0], abs=1e-3)
+
+    assert console_errors == []
+    assert page_errors == []
+
+
+def test_drag_to_fit_and_bvh_collision_highlighting(viewer_page):
+    page, console_errors, page_errors = viewer_page
+
+    # Enable drag-to-fit mode
+    page.locator("#asm-drag").click()
+    page.locator("#drag-bar").wait_for(state="visible", timeout=5_000)
+    assert _viewer_state(page)["dragMode"] is True
+    assert (page.locator("#drag-hit").text_content() or "").strip() == "Clear"
+
+    # Slide to u = 0.5 (clear of base)
+    _set_range(page, "#drag-slider", 0.5)
+    assert (page.locator("#drag-hit").text_content() or "").strip() == "Clear"
+    assert "sim-PASS" in (page.locator("#drag-hit").get_attribute("class") or "")
+    st_clear = _viewer_state(page)
+    assert st_clear["collidingParts"] == []
+    assert st_clear["parts"]["top_lid"]["position"] == pytest.approx([0.0, 0.0, 12.5], abs=1e-3)
+    assert RED_CLASH_HEX not in st_clear["parts"]["top_lid"]["emissiveHex"]
+    assert RED_CLASH_HEX not in st_clear["parts"]["base_unit"]["emissiveHex"]
+
+    # Push past seated to u = 1.10 (top_lid penetrates 2.0 mm into base_unit)
+    _set_range(page, "#drag-slider", 1.10)
+    hit_text = (page.locator("#drag-hit").text_content() or "").strip()
+    assert hit_text.startswith("Clash ·"), f"Expected Clash pill, got {hit_text!r}"
+    assert "base unit" in hit_text
+    assert "sim-FAIL" in (page.locator("#drag-hit").get_attribute("class") or "")
+
+    st_clash = _viewer_state(page)
+    assert set(st_clash["collidingParts"]) == {"top_lid", "base_unit"}
+    assert st_clash["detentHighlight"] is False
+    assert st_clash["parts"]["top_lid"]["position"] == pytest.approx([0.0, 0.0, -2.5], abs=1e-3)
+    assert all(h == RED_CLASH_HEX for h in st_clash["parts"]["top_lid"]["emissiveHex"])
+    assert all(h == RED_CLASH_HEX for h in st_clash["parts"]["base_unit"]["emissiveHex"])
+
+    # Reset snaps back to u = 1.0 and clears collision + red highlight
+    page.locator("#drag-reset").click()
+    assert float(page.locator("#drag-slider").input_value()) == pytest.approx(1.0, abs=1e-3)
+    assert (page.locator("#drag-hit").text_content() or "").strip() == "Clear"
+    st_reset = _viewer_state(page)
+    assert st_reset["collidingParts"] == []
+    assert st_reset["parts"]["top_lid"]["position"] == pytest.approx([0.0, 0.0, 0.0], abs=1e-3)
+    assert RED_CLASH_HEX not in st_reset["parts"]["top_lid"]["emissiveHex"]
+    assert RED_CLASH_HEX not in st_reset["parts"]["base_unit"]["emissiveHex"]
+
+    assert console_errors == []
+    assert page_errors == []
+
+
+def test_webgl_render_sanity_non_blank_and_changes(viewer_page):
+    page, console_errors, page_errors = viewer_page
+
+    _set_range(page, "#asm-scrub", 0.0)
+    img0 = _decode_png_data_url(page.evaluate("() => window.__studioViewer.capturePngDataUrl()"))
+
+    _set_range(page, "#asm-scrub", 1.0)
+    img1 = _decode_png_data_url(page.evaluate("() => window.__studioViewer.capturePngDataUrl()"))
+
+    assert img0.shape == img1.shape
+    h, w, _ = img0.shape
+    assert w > 100 and h > 100
+
+    # Each render must be non-blank and non-uniform
+    for label, img in (("t=0", img0), ("t=1", img1)):
+        opaque_px = int(np.count_nonzero(img[:, :, 3] > 0))
+        rgb_std = float(img[:, :, :3].astype(np.float32).std())
+        assert opaque_px > 500, f"Canvas at {label} appears blank ({opaque_px} non-transparent pixels)"
+        assert rgb_std > 1.0, f"Canvas at {label} appears uniform (RGB std={rgb_std:.3f})"
+
+    # Moving top_lid by 25 mm must visibly change the rendered framebuffer
+    diff = np.abs(img0.astype(np.int16) - img1.astype(np.int16))
+    changed_px = int(np.count_nonzero(diff.max(axis=2) > 5))
+    assert changed_px > 500, f"Expected visible WebGL change between t=0 and t=1, got {changed_px} changed pixels"
+
+    assert console_errors == []
+    assert page_errors == []
