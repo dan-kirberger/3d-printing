@@ -22,6 +22,15 @@ class Settings:
     python: str  # interpreter that runs tools/studio_export.py
     version: str
     commit: str
+    printer_host: str = ""
+    printer_serial: str = ""
+    printer_access_code: str = ""
+    printer_name: str = "Bambu Lab X2D"
+    printer_port: int = 8883
+
+    @property
+    def printer_configured(self) -> bool:
+        return bool(self.printer_host and self.printer_serial and self.printer_access_code)
 
     @property
     def out(self) -> Path:
@@ -50,6 +59,11 @@ def load() -> Settings:
     else:
         repo = APP_ROOT
     library = env.get("STUDIO_LIBRARY")
+    printer_port_raw = (env.get("STUDIO_PRINTER_PORT") or "").strip()
+    try:
+        printer_port = int(printer_port_raw) if printer_port_raw else 8883
+    except ValueError:
+        printer_port = 8883
     return Settings(
         repo=repo,
         data=data,
@@ -61,4 +75,9 @@ def load() -> Settings:
         python=env.get("STUDIO_PYTHON") or sys.executable,
         version=env.get("STUDIO_VERSION") or "dev",
         commit=env.get("STUDIO_COMMIT") or "",
+        printer_host=(env.get("STUDIO_PRINTER_HOST") or "").strip(),
+        printer_serial=(env.get("STUDIO_PRINTER_SERIAL") or "").strip(),
+        printer_access_code=(env.get("STUDIO_PRINTER_ACCESS_CODE") or "").strip(),
+        printer_name=(env.get("STUDIO_PRINTER_NAME") or "Bambu Lab X2D").strip(),
+        printer_port=printer_port,
     )
