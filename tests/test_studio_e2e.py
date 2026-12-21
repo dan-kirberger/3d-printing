@@ -380,3 +380,67 @@ def test_webgl_render_sanity_non_blank_and_changes(viewer_page):
 
     assert console_errors == []
     assert page_errors == []
+
+
+def test_filaments_tab_add_step_filter_and_csv_import(browser_context, studio_server_url: str):
+    """Browser E2E for the Filaments tab: add modal, +/- stepper, filters, and CSV preview/import."""
+    page = browser_context.new_page()
+    console_errors: list[str] = []
+    page_errors: list[str] = []
+    page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+    page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+    try:
+        page.goto(f"{studio_server_url}/#/filaments", wait_until="domcontentloaded")
+        page.locator("#fil-add-btn").wait_for(state="visible", timeout=10_000)
+
+        # Add a filament through the modal
+        page.locator("#fil-add-btn").click()
+        page.locator("#fil-edit-dialog").wait_for(state="visible", timeout=5_000)
+        page.fill("#fe-brand", "Bambu Lab")
+        page.fill("#fe-material", "PLA")
+        page.fill("#fe-subtype", "Matte")
+        page.fill("#fe-color-name", "Charcoal")
+        page.fill("#fe-color-hex", "#2B2B2B")
+        page.fill("#fe-spools", "1")
+        page.locator("#fe-save").click()
+
+        page.locator(".fil-card", has_text="Charcoal").wait_for(state="visible", timeout=5_000)
+        assert "1 spool" in page.locator(".fil-card", has_text="Charcoal").inner_text()
+
+        # Increment spool count via the '+' stepper
+        page.locator(".fil-card", has_text="Charcoal").locator('button[data-step="1"]').click()
+        page.locator(".fil-card", has_text="2 spools").wait_for(state="visible", timeout=5_000)
+
+        # Import a BambuMan-style CSV with preview -> commit
+        sample_csv = (
+            "brand,material,subtype,color_name,rgba,tray_uid\n"
+            "Bambu Lab,PETG,Translucent,Clear,FFFFFF44,TAG100\n"
+            "Polymaker,PLA,Basic,Army Green,4B5320FF,\n"
+        )
+        page.locator("#fil-import-btn").click()
+        page.locator("#fil-import-dialog").wait_for(state="visible", timeout=5_000)
+        page.fill("#fi-text", sample_csv)
+        page.locator("#fi-preview-btn").click()
+        page.locator("#fi-preview .fi-table tbody tr").first.wait_for(state="visible", timeout=5_000)
+        assert page.locator("#fi-preview .fi-table tbody tr").count() == 2
+        page.locator("#fi-commit").click()
+
+        page.locator(".fil-card", has_text="Army Green").wait_for(state="visible", timeout=5_000)
+        assert page.locator(".fil-card").count() == 3
+
+        # Filter by material PETG -> only Translucent Clear remains
+        page.locator('#fil-mat button[data-mat="PETG"]').click()
+        assert page.locator(".fil-card").count() == 1
+        assert "Clear" in page.locator(".fil-card").first.inner_text()
+
+        # Reset material filter and verify search
+        page.locator('#fil-mat button[data-mat="all"]').click()
+        page.fill("#fil-q", "polymaker")
+        assert page.locator(".fil-card").count() == 1
+        assert "Army Green" in page.locator(".fil-card").first.inner_text()
+
+        assert console_errors == [], f"Console errors: {console_errors}"
+        assert page_errors == [], f"Page errors: {page_errors}"
+    finally:
+        page.close()
