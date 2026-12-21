@@ -192,6 +192,40 @@ Polymaker,PLA,Silk,Dual Red Blue,D1242FFF,"1E64D8FF,F5B041FF",,Shelf B,
         assert rt["skipped"] == 3
 
 
+def test_csv_import_bambuman_v2_columns_and_backfill(tmp_path):
+    """The wider BambuMan export: Bambu codes are kept, and known tags gain details but no spools."""
+    header = "material,brand,subtype,color_name,rgba,extra_colors,effect_type,tag_uid,tray_uuid,filament_code,material_id"
+    rows = [
+        "PLA,Bambu Lab,Wood,Rosewood,3F231CFF,,wood,TAG1,UUID1,13204,FA16",
+        "PLA,Bambu Lab,Metal,Cobalt Blue Metallic,39699EFF,,metal,TAG2,UUID2,13600,FA02",
+        "PLA,Bambu Lab,Metal,Cobalt Blue Metallic,39699EFF,,metal,TAG3,UUID3,13600,FA02",
+    ]
+    text = "\n".join([header, *rows]) + "\n"
+    old = text.replace("filament_code", "unused")  # what the importer saw before it knew the column
+
+    def run(csv_text: str) -> dict:
+        res = client.post("/api/filaments/import", json={"csv": csv_text}).json()
+        return {k: res[k] for k in ("added", "merged", "updated", "skipped")}
+
+    with _client(tmp_path) as client:
+        assert run(old) == {"added": 2, "merged": 1, "updated": 0, "skipped": 0}
+        rosewood = next(i for i in client.get("/api/filaments").json()["items"] if i["subtype"] == "Wood")
+        assert rosewood["material_number"] == ""
+        # The tag, not the name, identifies the entry, so a renamed one is still filled in place.
+        client.patch(f"/api/filaments/{rosewood['id']}", json={"color_name": "My rosewood", "notes": "keep"})
+
+        assert run(text) == {"added": 0, "merged": 0, "updated": 2, "skipped": 1}
+        assert run(text) == {"added": 0, "merged": 0, "updated": 0, "skipped": 3}
+
+        body = client.get("/api/filaments").json()
+        assert body["facets"]["subtypes"] == ["Metal", "Wood"]
+        got = {i["color_name"]: (i["material_number"], i["spools"], i["rfid_uids"]) for i in body["items"]}
+        assert got == {
+            "My rosewood": ("13204", 1, ["UUID1"]),
+            "Cobalt Blue Metallic": ("13600", 2, ["UUID2", "UUID3"]),
+        }
+
+
 def test_csv_import_generic_aliases_and_warnings(tmp_path):
     generic_csv = """Vendor;Type;Color;Hex;Qty
 eSUN;PLA Matte;Olive Green;#556B2F;3

@@ -427,22 +427,35 @@ def test_filaments_tab_add_step_filter_and_csv_import(browser_context, studio_se
             "brand,material,subtype,color_name,rgba,tray_uid\n"
             "Bambu Lab,PETG,Translucent,Clear,FFFFFF44,TAG100\n"
             "Polymaker,PLA,Basic,Army Green,4B5320FF,\n"
+            "Bambu Lab,PLA,Wood,Rosewood,3F231CFF,TAG101\n"
         )
         page.locator("#fil-import-btn").click()
         page.locator("#fil-import-dialog").wait_for(state="visible", timeout=5_000)
         page.fill("#fi-text", sample_csv)
         page.locator("#fi-preview-btn").click()
         page.locator("#fi-preview .fi-table tbody tr").first.wait_for(state="visible", timeout=5_000)
-        assert page.locator("#fi-preview .fi-table tbody tr").count() == 2
+        assert page.locator("#fi-preview .fi-table tbody tr").count() == 3
         page.locator("#fi-commit").click()
 
         _fil_card(page, "Army Green").wait_for(state="visible", timeout=5_000)
-        assert page.locator(".fil-card").count() == 3
+        assert page.locator(".fil-card").count() == 4
 
         # Filter by material PETG -> only Translucent Clear remains
         page.locator('#fil-mat button[data-mat="PETG"]').click()
         assert page.locator(".fil-card").count() == 1
         assert "Clear" in page.locator(".fil-card").first.inner_text()
+
+        # The finish filter offers only what the chosen material comes in, and resets when it can't apply
+        finish = page.locator("#fil-finish")
+        assert finish.locator("option").all_inner_texts() == ["All finishes", "Translucent"]
+        page.locator('#fil-mat button[data-mat="PLA"]').click()
+        finish.select_option("Wood")
+        assert page.locator(".fil-card h3").all_inner_texts() == ["Rosewood"]
+        assert page.locator(".fil-swatch.fin-wood").count() == 1
+        assert "f=Wood" in page.url
+        page.locator('#fil-mat button[data-mat="PETG"]').click()
+        assert finish.input_value() == "all"
+        assert page.locator(".fil-card h3").all_inner_texts() == ["Clear"]
 
         # Reset material filter and verify search
         page.locator('#fil-mat button[data-mat="all"]').click()
@@ -459,7 +472,7 @@ def test_filaments_tab_add_step_filter_and_csv_import(browser_context, studio_se
 
         # Color wall: grouped by material, with a suggested pairing and PETG as support for a picked PLA
         page.locator('#fil-view button[data-view="wall"]').click()
-        assert page.locator(".fw-tile").count() == 3
+        assert page.locator(".fw-tile").count() == 4
         assert page.locator(".fw-group").count() == 2
         assert "Good combo for a test print" in page.locator(".fw-pair").inner_text()
         page.locator(".fw-tile", has_text="Army Green").click()

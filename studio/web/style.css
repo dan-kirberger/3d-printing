@@ -314,6 +314,36 @@ details.trace pre { white-space: pre-wrap; background: var(--panel-2); padding: 
   content: ""; position: absolute; inset: 0;
   background: linear-gradient(115deg, rgb(255 255 255 / 42%) 0%, rgb(255 255 255 / 0%) 45%, rgb(255 255 255 / 26%) 100%);
 }
+/* finish hints: light and dark strokes, so they show on any color */
+:is(.fil-swatch, .fw-swatch, .fw-slot-swatch, .pr-slot-swatch):is(.fin-wood, .fin-metal, .fin-silk, .fin-sparkle, .fin-marble, .fin-fiber)::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--finish);
+}
+.fin-wood {
+  --finish:
+    repeating-linear-gradient(177deg, rgb(0 0 0 / 26%) 0 1.5px, transparent 3px 8px),
+    repeating-linear-gradient(183deg, rgb(255 255 255 / 20%) 0 1px, transparent 2.5px 13px);
+}
+.fin-metal {
+  --finish:
+    linear-gradient(100deg, rgb(255 255 255 / 5%) 0%, rgb(255 255 255 / 42%) 28%, rgb(0 0 0 / 14%) 55%, rgb(255 255 255 / 26%) 82%, rgb(0 0 0 / 10%) 100%),
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 9%) 0 1px, transparent 1px 3px);
+}
+.fin-silk { --finish: linear-gradient(115deg, transparent 15%, rgb(255 255 255 / 58%) 38%, transparent 58%, rgb(255 255 255 / 24%) 82%, transparent 100%); }
+.fin-sparkle {
+  --finish:
+    radial-gradient(circle, rgb(255 255 255 / 85%) 0 0.8px, transparent 1.4px) 0 0 / 13px 11px,
+    radial-gradient(circle, rgb(255 255 255 / 55%) 0 0.7px, transparent 1.2px) 5px 6px / 19px 17px;
+}
+.fin-marble {
+  --finish:
+    radial-gradient(circle, rgb(0 0 0 / 50%) 0 0.9px, transparent 1.5px) 0 0 / 17px 13px,
+    radial-gradient(circle, rgb(255 255 255 / 40%) 0 0.8px, transparent 1.3px) 7px 5px / 23px 19px;
+}
+.fin-fiber {
+  --finish:
+    repeating-linear-gradient(45deg, rgb(255 255 255 / 13%) 0 2px, transparent 2px 6px),
+    repeating-linear-gradient(-45deg, rgb(0 0 0 / 22%) 0 2px, transparent 2px 6px);
+}
 .fil-body { padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 7px; flex: 1; }
 .fil-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .fil-title-row h3 { margin: 0; font-size: 15.5px; line-height: 1.25; overflow-wrap: anywhere; }

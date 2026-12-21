@@ -55,17 +55,22 @@ COMMON_SUBTYPES = (
     "Basic",
     "Matte",
     "Silk",
+    "Silk+",
+    "Silk Multi-Color",
+    "Gradient",
     "Translucent",
     "HF",
     "CF",
     "GF",
     "Sparkle",
+    "Galaxy",
     "Marble",
     "Metal",
     "Glow",
     "Wood",
     "Aero",
     "Tough",
+    "Tough+",
     "Lite",
     "95A",
     "95A HF",
@@ -110,7 +115,7 @@ _COL_ALIASES: dict[str, tuple[str, ...]] = {
     "extra_colors": ("extra_colors", "multi_color_hexes", "secondary_colors"),
     "spools": ("spools", "quantity", "qty", "count", "spool_count"),
     "location": ("location", "shelf", "bin", "storage", "storage_location"),
-    "material_number": ("material_number", "article_number", "sku", "part_number", "code"),
+    "material_number": ("material_number", "filament_code", "article_number", "sku", "part_number", "code"),
     "rfid_uid": ("tray_uid", "tray_uuid", "tag_uid", "rfid_uid", "rfid", "tag", "uid", "nfc_uid"),
     "notes": ("note", "notes", "comment", "comments", "description"),
 }
@@ -430,6 +435,16 @@ def export_csv(items: list[dict[str, Any]]) -> str:
     return buf.getvalue()
 
 
+def _fill_missing(existing: dict[str, Any], row: dict[str, Any]) -> bool:
+    """Copy details the catalog entry lacks from an imported row, never overwriting what's there."""
+    changed = False
+    for fld in ("color_hex", "extra_colors", "location", "material_number", "notes"):
+        if row[fld] and not existing.get(fld):
+            existing[fld] = row[fld]
+            changed = True
+    return changed
+
+
 class FilamentStore:
     """Thread-safe JSON-backed filament catalog stored on the library share (or data dir)."""
 
@@ -484,12 +499,13 @@ class FilamentStore:
             items = _sort_items(list(doc["items"]))
         brands = sorted({i["brand"] for i in items if i.get("brand")}, key=str.lower)
         materials = sorted({i["material"] for i in items if i.get("material")}, key=str.lower)
+        subtypes = sorted({i["subtype"] for i in items if i.get("subtype")}, key=str.lower)
         locations = sorted({i["location"] for i in items if i.get("location")}, key=str.lower)
         return {
             "items": items,
             "updated_at": doc.get("updated_at"),
             "storage": storage,
-            "facets": {"brands": brands, "materials": materials, "locations": locations},
+            "facets": {"brands": brands, "materials": materials, "subtypes": subtypes, "locations": locations},
             "suggestions": {
                 "brands": list(COMMON_BRANDS),
                 "materials": list(COMMON_MATERIALS),
@@ -543,7 +559,8 @@ class FilamentStore:
     def import_csv(self, csv_text: str, *, dry_run: bool = False) -> dict[str, Any]:
         """Parse and merge a CSV into the catalog.
 
-        - Rows with an RFID/tray UID that is already stored are skipped (idempotent rescans).
+        - Rows with an RFID/tray UID that is already stored never change the spool count (idempotent
+          rescans); they only fill in details the entry is missing.
         - Rows with a new RFID UID matching an existing (brand, material, subtype, color_name)
           increment that entry's spool count and append the UID.
         - Rows without an RFID UID matching an existing entry fill in any missing fields (and
@@ -556,11 +573,11 @@ class FilamentStore:
             # Work on a deep copy so dry_run never mutates persisted state.
             working: list[dict[str, Any]] = json.loads(json.dumps(doc["items"]))
             by_key: dict[tuple[str, str, str, str], dict[str, Any]] = {}
-            seen_uids: set[str] = set()
+            seen_uids: dict[str, dict[str, Any]] = {}
             for item in working:
                 by_key[_dedupe_key(item)] = item
                 for uid in item.get("rfid_uids", []):
-                    seen_uids.add(_normalize_uid(uid))
+                    seen_uids[_normalize_uid(uid)] = item
 
             added = 0
             merged = 0
@@ -572,6 +589,12 @@ class FilamentStore:
                 row_uids = list(r["rfid_uids"])
                 new_uids = [u for u in row_uids if u not in seen_uids]
                 if row_uids and not new_uids:
+                    known = seen_uids[row_uids[0]]
+                    if _fill_missing(known, r):
+                        known["updated_at"] = _now_iso()
+                        updated += 1
+                        preview.append({**r, "action": "update", "reason": "Filled missing details"})
+                        continue
                     skipped += 1
                     preview.append({**r, "action": "skip", "reason": "RFID already imported"})
                     continue
@@ -596,7 +619,7 @@ class FilamentStore:
                     )
                     working.append(new_item)
                     by_key[key] = new_item
-                    seen_uids.update(new_uids)
+                    seen_uids.update(dict.fromkeys(new_uids, new_item))
                     added += 1
                     preview.append({**r, "action": "add", "reason": "New filament"})
                     continue
@@ -605,7 +628,7 @@ class FilamentStore:
                 changed = False
                 if new_uids:
                     existing.setdefault("rfid_uids", []).extend(new_uids)
-                    seen_uids.update(new_uids)
+                    seen_uids.update(dict.fromkeys(new_uids, existing))
                     bump = max(len(new_uids), r["spools"]) if not r["spools_explicit"] else max(1, r["spools"])
                     existing["spools"] = min(999, int(existing.get("spools", 0)) + bump)
                     changed = True
@@ -620,15 +643,7 @@ class FilamentStore:
                         action = "update"
                         reason = f"Updated spools to {r['spools']}"
 
-                for fld in ("color_hex", "location", "material_number", "notes"):
-                    if r[fld] and not existing.get(fld):
-                        existing[fld] = r[fld]
-                        changed = True
-                        if action == "skip":
-                            action = "update"
-                            reason = "Filled missing details"
-                if r["extra_colors"] and not existing.get("extra_colors"):
-                    existing["extra_colors"] = r["extra_colors"]
+                if _fill_missing(existing, r):
                     changed = True
                     if action == "skip":
                         action = "update"

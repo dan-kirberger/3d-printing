@@ -33,8 +33,8 @@ MAX_OPTIONS = 6
 _SUPPORT_TARGETS = {"PLA", "PETG", "ABS", "ASA", "PA", "PET", "PC"}
 
 _FAMILIES = ("PLA", "PETG", "PCTG", "PET", "ABS", "ASA", "TPU", "PVA", "HIPS", "PC", "PAHT", "PA")
-_FILLED_RE = re.compile(r"\b(cf|gf|carbon|glass|wood|metal|glow|marble|sparkle)\b")
-_PLAIN_SUBTYPES = {"", "basic", "matte", "hf", "lite", "tough", "translucent"}
+_FILLED_RE = re.compile(r"\b(cf|gf|carbon|glass|wood|metal|glow|marble|sparkle|galaxy)\b")
+_PLAIN_SUBTYPES = {"", "basic", "matte", "hf", "lite", "tough", "tough+", "translucent"}
 
 # Fallback interface material per part family, with the caveat worth knowing before using it.
 _FALLBACKS: dict[str, tuple[str, str]] = {
