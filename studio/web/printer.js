@@ -1,8 +1,6 @@
 // Studio Printer tab + top-bar live status pill (fed by /api/printer/events SSE).
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
-  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-));
+import { esc, finishClass } from './filament-wall.js';
 
 const JOB_LABELS = {
   IDLE: 'Idle',
@@ -289,7 +287,7 @@ function trayCardHtml(tray, unitIdx, trayIdx) {
   }
 
   const sw = traySwatchStyle(tray);
-  const sheen = tray.translucent ? ' translucent' : '';
+  const sheen = tray.translucent ? ' translucent' : finishClass(tray);
   const activeText = tray.active
     ? (tray.active_nozzle === 'left'
       ? 'Left nozzle'

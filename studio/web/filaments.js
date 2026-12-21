@@ -86,6 +86,7 @@ export async function renderFilaments($view, params) {
     q: params.get('q') || '',
     material: params.get('m') || 'all',
     brand: params.get('b') || 'all',
+    finish: params.get('f') || 'all',
     stock: params.get('s') || 'all',
     view: params.get('v') === 'wall' ? 'wall' : 'cards',
   };
@@ -112,6 +113,7 @@ export async function renderFilaments($view, params) {
     return (state.data.items || []).filter((item) => {
       if (filter.material !== 'all' && item.material.toLowerCase() !== filter.material.toLowerCase()) return false;
       if (filter.brand !== 'all' && item.brand.toLowerCase() !== filter.brand.toLowerCase()) return false;
+      if (filter.finish !== 'all' && (item.subtype || '').toLowerCase() !== filter.finish.toLowerCase()) return false;
       if (filter.stock === 'in' && (item.spools || 0) <= 0) return false;
       if (filter.stock === 'out' && (item.spools || 0) > 0) return false;
       if (q) {
@@ -127,10 +129,25 @@ export async function renderFilaments($view, params) {
     if (filter.q) sp.set('q', filter.q);
     if (filter.material !== 'all') sp.set('m', filter.material);
     if (filter.brand !== 'all') sp.set('b', filter.brand);
+    if (filter.finish !== 'all') sp.set('f', filter.finish);
     if (filter.stock !== 'all') sp.set('s', filter.stock);
     if (filter.view !== 'cards') sp.set('v', filter.view);
     const qs = sp.toString();
     history.replaceState(null, '', `#/filaments${qs ? `?${qs}` : ''}`);
+  }
+
+  /** Offer only the finishes the chosen material comes in, dropping a choice that no longer applies. */
+  function drawFinishOptions() {
+    const sel = $view.querySelector('#fil-finish');
+    const mat = filter.material.toLowerCase();
+    const finishes = (state.data.facets?.subtypes || []).filter((s) => (state.data.items || []).some((i) => (
+      i.subtype === s && (mat === 'all' || i.material.toLowerCase() === mat)
+    )));
+    const chosen = finishes.find((s) => s.toLowerCase() === filter.finish.toLowerCase());
+    filter.finish = chosen || 'all';
+    sel.innerHTML = `<option value="all">All finishes</option>${finishes.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}`;
+    sel.value = filter.finish;
+    sel.hidden = !finishes.length;
   }
 
   function drawGridOnly() {
@@ -205,6 +222,7 @@ export async function renderFilaments($view, params) {
         <div class="seg" id="fil-view" aria-label="View">${viewButtons}</div>
         <input type="search" id="fil-q" placeholder="Search color, brand, material, notes…" value="${esc(filter.q)}">
         ${facets.materials.length > 1 ? `<div class="seg" id="fil-mat" aria-label="Material filter">${matButtons}</div>` : ''}
+        <select id="fil-finish" class="fil-select" aria-label="Filter by finish"></select>
         ${brandSelect}
         <div class="seg" id="fil-stock" aria-label="Stock filter">${stockButtons}</div>
       </div>
@@ -214,7 +232,7 @@ export async function renderFilaments($view, params) {
 
       <datalist id="dl-brands">${datalistOptions([...sug.brands, ...facets.brands])}</datalist>
       <datalist id="dl-materials">${datalistOptions([...sug.materials, ...facets.materials])}</datalist>
-      <datalist id="dl-subtypes">${datalistOptions(sug.subtypes)}</datalist>
+      <datalist id="dl-subtypes">${datalistOptions([...sug.subtypes, ...(facets.subtypes || [])])}</datalist>
       <datalist id="dl-locations">${datalistOptions(facets.locations)}</datalist>
 
       <dialog id="fil-edit-dialog" class="fil-dialog">
@@ -276,7 +294,7 @@ export async function renderFilaments($view, params) {
         <div class="fil-form-body">
           <p class="small" style="margin:0 0 10px">
             Works with <b>BambuMan</b> ("No backend" CSV export), <b>Bambuddy</b>, or any spreadsheet with
-            <code>brand, material, subtype, color_name, rgba</code> (or <code>color_hex</code>). Re-scanning the same RFID tag skips duplicates automatically.
+            <code>brand, material, subtype, color_name, rgba</code> (or <code>color_hex</code>). Re-scanning the same RFID tag never adds a spool; it only fills in missing details.
           </p>
           <div class="fil-import-tools">
             <button type="button" id="fi-pick-btn">Choose CSV file…</button>
@@ -294,6 +312,7 @@ export async function renderFilaments($view, params) {
       </dialog>
     `;
 
+    drawFinishOptions();
     drawGridOnly();
     wireEvents();
   }
@@ -412,6 +431,12 @@ export async function renderFilaments($view, params) {
       if (!b) return;
       filter.material = b.dataset.mat;
       $view.querySelectorAll('#fil-mat button').forEach((x) => x.classList.toggle('on', x === b));
+      drawFinishOptions();
+      drawGridOnly();
+    });
+
+    $view.querySelector('#fil-finish').addEventListener('change', (e) => {
+      filter.finish = e.target.value;
       drawGridOnly();
     });
 
