@@ -876,6 +876,19 @@ class PrinterMonitor:
             "telemetry": parsed,
         }
 
+    def loaded_filaments(self) -> dict[str, str]:
+        """Catalog filaments in the AMS or on external spools right now, as `{id: slot label}`."""
+        snap = self.snapshot()
+        ams = (snap["telemetry"] or {}).get("ams") if snap["connected"] else None
+        if not ams:
+            return {}
+        trays = [t for unit in ams["units"] for t in unit["trays"]] + ams["external"]
+        loaded: dict[str, str] = {}
+        for tray in trays:
+            if tray["catalog_match"]:
+                loaded.setdefault(tray["catalog_match"]["id"], tray["label"])
+        return loaded
+
     # ---- SSE pub/sub ----------------------------------------------------------
 
     @contextlib.contextmanager

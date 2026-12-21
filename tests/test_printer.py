@@ -381,3 +381,31 @@ def test_printer_sse_endpoint_sends_initial_status_event(tmp_path):
         payload = json.loads(data_line[len("data: ") :])
         assert payload["connected"] is True
         assert payload["telemetry"]["temperatures"]["bed_c"] == 28.5
+
+
+def test_filament_plan_prefers_what_is_loaded_in_the_ams(tmp_path):
+    client = TestClient(create_app(_settings(tmp_path), background=False))
+
+    def add(**kw) -> str:
+        return client.post("/api/filaments", json=kw).json()["id"]
+
+    red = add(material="PLA", subtype="Basic", color_name="Red", color_hex="#C12E1F", spools=5)
+    charcoal = add(material="PLA", subtype="Matte", color_name="Charcoal", rfid_uids=["RFID-CHARCOAL-001"])
+    clear = add(material="PETG", color_name="Clear", color_hex="#000000")
+    ice = add(material="PETG", subtype="Translucent", color_name="Ice Blue", color_hex="#E6F2FF")
+
+    offline = client.get("/api/filaments/plan").json()
+    assert offline["test_run"]["part"]["id"] == red and offline["test_run"]["ready_now"] is False
+    assert offline["test_run"]["support_interface"]["id"] == clear
+
+    client.app.state.printer.ingest_message(_dual_nozzle_payload(), connected=True)
+    live = client.get("/api/filaments/plan").json()
+    assert live["test_run"]["ready_now"] is True
+    assert (live["test_run"]["part"]["id"], live["test_run"]["part"]["loaded_in"]) == (charcoal, "A1")
+    assert live["test_run"]["support_interface"]["id"] == ice
+    assert "Both are loaded now (A1 and A2)" in live["summary"]
+    assert client.get("/api/filaments").json()["loaded"] == {charcoal: "A1", ice: "A2"}
+
+    # Stale telemetry from a disconnected printer must not claim anything is loaded.
+    client.app.state.printer.ingest_message({"print": {}}, connected=False)
+    assert client.get("/api/filaments").json()["loaded"] == {}

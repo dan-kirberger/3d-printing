@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from studio import library
+from studio import filament_pairing, library
 
 SCHEMA_VERSION = 1
 FILENAME = "filaments.json"
@@ -33,6 +33,7 @@ COMMON_BRANDS = (
     "Prusament",
     "Hatchbox",
     "Inland",
+    "Insignia",
     "Creality",
     "VoxelPLA",
 )
@@ -476,7 +477,8 @@ class FilamentStore:
             library.give_to_share_owner(path)
         return path, storage
 
-    def list_payload(self) -> dict[str, Any]:
+    def list_payload(self, loaded: dict[str, str] | None = None) -> dict[str, Any]:
+        """Catalog plus pairings. `loaded` maps catalog ids to the AMS slot they are in right now."""
         with self._lock:
             doc, storage = self._read_unlocked()
             items = _sort_items(list(doc["items"]))
@@ -493,7 +495,16 @@ class FilamentStore:
                 "materials": list(COMMON_MATERIALS),
                 "subtypes": list(COMMON_SUBTYPES),
             },
+            "pairings": filament_pairing.pairings(items, loaded),
+            "color_order": filament_pairing.color_order(items),
+            "loaded": loaded or {},
+            "test_run": filament_pairing.plan(items, loaded=loaded)["test_run"],
         }
+
+    def plan_payload(self, material: str = "", loaded: dict[str, str] | None = None) -> dict[str, Any]:
+        with self._lock:
+            doc, _ = self._read_unlocked()
+        return filament_pairing.plan(_sort_items(list(doc["items"])), material, loaded)
 
     def create(self, payload: dict[str, Any]) -> dict[str, Any]:
         with self._lock:

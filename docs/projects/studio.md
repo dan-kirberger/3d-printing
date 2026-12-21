@@ -6,7 +6,7 @@ A web app on the Unraid server, reached over Tailscale. It builds every model in
 **As of 2026-12-20:** milestone 1 is **deployed on Unraid** from the Unraid template, with image `ghcr.io/dan-kirberger/studio`, which is publicly pullable. It's reachable at `https://studio.<tailnet>.ts.net` through Tailscale Serve, which passes the caller's tailnet identity, and on the LAN at port `8790`. The first build on Unraid built all 42 models with 0 failures in about 70 s. The library is mounted from `/mnt/user/studio`, which is the same share as `S:\` on the Windows PC.
 
 **Next steps, in order**
-1. Setup is finished (key expiry off, permissions and git polling verified on 2026-12-20). Electronics/cable layers (v2), assembly playback + drag-to-fit (v3, #24), the Filaments inventory tab (#42), and Live Printer Status & AMS Inventory (v3.3) are implemented locally. Deploying them to Unraid needs the image update (*Check for Updates → apply update*) plus reinstalling the template if you want the new `STUDIO_PRINTER_*` fields pre-populated; the first build after it takes about 4–5 min because every bundle rebuilds and the LLM Deck re-simulates.
+1. Setup is finished (key expiry off, permissions and git polling verified on 2026-12-20). Electronics/cable layers (v2), assembly playback + drag-to-fit (v3, #24), the Filaments inventory tab (#42), Live Printer Status & AMS Inventory (v3.3, #46), and the filament color wall with nozzle pairings (v3.4, #47) are implemented locally. Deploying them to Unraid needs the image update (*Check for Updates → apply update*) plus reinstalling the template if you want the new `STUDIO_PRINTER_*` fields pre-populated; the first build after it takes about 4–5 min because every bundle rebuilds and the LLM Deck re-simulates.
 2. Reinstall the template from the repo if it changes: `wget -O /boot/config/plugins/dockerMan/templates-user/my-studio.xml https://raw.githubusercontent.com/dan-kirberger/3d-printing/main/studio/unraid/studio.xml` in the Unraid terminal.
 3. Milestone 3, print effort scorecard: [#25](https://github.com/dan-kirberger/3d-printing/issues/25).
 4. Milestone 4, workhorse GPU tasks: [#26](https://github.com/dan-kirberger/3d-printing/issues/26).
@@ -23,8 +23,8 @@ All studio follow-ups are GitHub issues labelled `studio`; the issue holds the d
 | What | Where |
 | --- | --- |
 | Exporter | `tools/studio_export.py` |
-| App (FastAPI) | `studio/app.py`, `studio/builder.py`, `studio/printer.py`, `studio/filaments.py`, `studio/library.py`, `studio/config.py` |
-| UI | `studio/web/` (`app.js` views + router, `viewer.js` three.js viewer, `filaments.js` filament inventory, `printer.js` live printer status & AMS) |
+| App (FastAPI) | `studio/app.py`, `studio/builder.py`, `studio/printer.py`, `studio/filaments.py`, `studio/filament_pairing.py`, `studio/library.py`, `studio/config.py` |
+| UI | `studio/web/` (`app.js` views + router, `viewer.js` three.js viewer, `filaments.js` filament inventory, `filament-wall.js` color wall + pair panel, `printer.js` live printer status & AMS) |
 | Image / deploy | `studio/Dockerfile`, `studio/compose.yaml`, `studio/unraid/studio.xml`, `.github/workflows/studio-image.yml` |
 | Tests | `tests/test_studio.py`, `tests/test_filaments.py`, `tests/test_printer.py`, `tests/test_studio_e2e.py` |
 
@@ -41,6 +41,13 @@ docker build -f studio/Dockerfile -t studio:dev .
 - Is there a URL scheme for "Open in Bambu Studio" from the desktop browser? Unverified, so not in the UI; tracked in #27.
 
 ## History
+### v3.4 — 2026-12-20 — Filament color wall & X2D nozzle pairings (#47, checked locally)
+- **Why:** see every color at a glance, and know which owned filaments work together on the two nozzles, both in the app and while designing.
+- **Changed:** new `studio/filament_pairing.py` ranks in-stock support-interface filaments for each part filament: dedicated support filament first, then PETG for PLA (or PLA for PETG), then plain finishes and the color that shows least on the part. Fiber-filled filaments and TPU are never offered for the second nozzle. `GET /api/filaments` now includes `pairings`, `color_order` and `test_run`; new `GET /api/filaments/plan?material=` gives agents a summary. The Filaments tab gets a *Color wall* view (`#/filaments?v=wall`), each card names its best second-nozzle filament, "Insignia" is a suggested brand, and Clear filament no longer shows as black (Bambu tags store it as `#000000` with alpha 0).
+- **Uses the live printer (#46):** when a catalog filament is loaded in the AMS or on an external spool, options show its slot, loaded filaments rank ahead of unloaded ones, and `test_run.ready_now` is true when both are loaded.
+- **Fixed:** card chips were misaligned because the page-level `.brand` and `.sub` styles leaked into them; they now use `tag-*` class names.
+- **Result:** unit, API and Playwright tests pass locally; checked in dark, light and phone widths with demo data. Not yet deployed. The pairing rules are from Bambu's docs and common practice, **not** from our own print results.
+
 ### v3.3 — 2026-12-20 — Live Printer Status & AMS Inventory (checked locally)
 - **Why:** monitor live Bambu Lab X2D print progress, layers, ETA, dual-nozzle/bed/chamber temperatures, and loaded AMS spools directly inside Studio (and via a compact top-bar live pill from any tab) without leaving Bambu Cloud mode.
 - **Changed:** added `paho-mqtt>=2.1.0` to the `studio` dependency group; added `STUDIO_PRINTER_HOST`, `STUDIO_PRINTER_SERIAL`, `STUDIO_PRINTER_ACCESS_CODE`, `STUDIO_PRINTER_NAME`, and `STUDIO_PRINTER_PORT` to `studio/config.py`, `studio/unraid/studio.xml` (access code masked), and `studio/compose.yaml`; created `studio/printer.py` (local TLS port `8883` read-only MQTT subscriber with `pushall` refresh, incremental dict deep-merge with wholesale list/vt_tray replacement so unloaded spools never linger, dual-nozzle H2D/X2D packed temperature & `snow` active-tray decoding alongside single-nozzle fallbacks, AMS / AMS 2 Pro / AMS HT & external spool parsing, FilamentStore RFID/color cross-referencing, and thread-safe SSE fan-out); wired `GET /api/printer`, `GET /api/printer/events` (SSE), and `POST /api/printer/refresh` in `studio/app.py`; built `studio/web/printer.js` (`#/printer` dashboard with job progress, model cross-link, dual-nozzle temps, AMS humidity/drying/slots, one-click *+ Save to Filaments*, and global top-bar live status pill); added unit/API tests (`tests/test_printer.py`) and Playwright E2E coverage (`tests/test_studio_e2e.py`).

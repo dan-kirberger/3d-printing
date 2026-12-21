@@ -1,8 +1,6 @@
 // Studio Filaments tab: brand / material / color catalog + BambuMan/Bambuddy CSV importer.
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
-  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-));
+import { esc, isClear, swatchAttrs, wallHtml } from './filament-wall.js';
 
 async function api(path, opts) {
   const r = await fetch(path, opts);
@@ -12,22 +10,6 @@ async function api(path, opts) {
     throw new Error(msg);
   }
   return r.json();
-}
-
-function swatchStyle(item) {
-  const colors = [];
-  if (item.color_hex) colors.push(item.color_hex);
-  for (const c of item.extra_colors || []) {
-    if (c && !colors.includes(c)) colors.push(c);
-  }
-  if (!colors.length) return '';
-  if (colors.length === 1) return `background:${colors[0]}`;
-  return `background:linear-gradient(125deg, ${colors.join(', ')})`;
-}
-
-function isTranslucent(item) {
-  const txt = `${item.subtype || ''} ${item.color_name || ''}`.toLowerCase();
-  return txt.includes('translucent') || txt.includes('transparent') || txt.includes('clear');
 }
 
 function normalizeHexInput(raw) {
@@ -41,15 +23,13 @@ function normalizeHexInput(raw) {
   return `#${d}`;
 }
 
-function cardHtml(item) {
-  const sw = swatchStyle(item);
+function cardHtml(item, support) {
   const out = (item.spools || 0) <= 0;
-  const sheen = isTranslucent(item) ? ' translucent' : '';
-  const hexLabel = [item.color_hex, ...(item.extra_colors || [])].filter(Boolean).join(' · ');
+  const hexLabel = isClear(item) ? '' : [item.color_hex, ...(item.extra_colors || [])].filter(Boolean).join(' · ');
   const tags = [
-    item.brand ? `<span class="fil-tag brand">${esc(item.brand)}</span>` : '',
-    `<span class="fil-tag mat">${esc(item.material)}</span>`,
-    item.subtype ? `<span class="fil-tag sub">${esc(item.subtype)}</span>` : '',
+    item.brand ? `<span class="fil-tag tag-brand">${esc(item.brand)}</span>` : '',
+    `<span class="fil-tag tag-mat">${esc(item.material)}</span>`,
+    item.subtype ? `<span class="fil-tag tag-sub">${esc(item.subtype)}</span>` : '',
   ].filter(Boolean).join('');
   const metaParts = [
     item.location ? `📍 ${esc(item.location)}` : '',
@@ -61,9 +41,7 @@ function cardHtml(item) {
     : `<strong>${item.spools}</strong> spool${item.spools === 1 ? '' : 's'}`;
 
   return `<article class="fil-card${out ? ' fil-out' : ''}" data-id="${esc(item.id)}">
-    <div class="fil-swatch${sw ? '' : ' empty'}${sheen}"${sw ? ` style="${sw}"` : ''}>
-      ${sw ? '' : '<span>No hex</span>'}
-    </div>
+    <div ${swatchAttrs(item, 'fil-swatch')}></div>
     <div class="fil-body">
       <div class="fil-title-row">
         <h3>${esc(item.color_name)}</h3>
@@ -72,6 +50,7 @@ function cardHtml(item) {
       <div class="fil-tags">${tags}</div>
       ${metaParts ? `<div class="fil-meta">${metaParts}</div>` : ''}
       ${item.notes ? `<p class="fil-notes">${esc(item.notes)}</p>` : ''}
+      ${support ? `<div class="fil-meta fil-support" title="Load in the 2nd nozzle as support interface"><span ${swatchAttrs(support, 'fw-dot')}></span>2nd nozzle: ${esc([support.color_name, support.material].join(' '))}</div>` : ''}
     </div>
     <div class="fil-foot">
       <div class="fil-stepper" aria-label="Spool count">
@@ -108,7 +87,9 @@ export async function renderFilaments($view, params) {
     material: params.get('m') || 'all',
     brand: params.get('b') || 'all',
     stock: params.get('s') || 'all',
+    view: params.get('v') === 'wall' ? 'wall' : 'cards',
   };
+  const pairSel = { part: '', support: '' }; // color wall selection; empty = suggested test print
 
   const state = { data, notice: '', pendingCsv: '', pendingPreview: null };
 
@@ -147,6 +128,7 @@ export async function renderFilaments($view, params) {
     if (filter.material !== 'all') sp.set('m', filter.material);
     if (filter.brand !== 'all') sp.set('b', filter.brand);
     if (filter.stock !== 'all') sp.set('s', filter.stock);
+    if (filter.view !== 'cards') sp.set('v', filter.view);
     const qs = sp.toString();
     history.replaceState(null, '', `#/filaments${qs ? `?${qs}` : ''}`);
   }
@@ -155,12 +137,17 @@ export async function renderFilaments($view, params) {
     const list = filteredItems();
     const grid = $view.querySelector('#fil-grid');
     if (!grid) return;
+    const wall = filter.view === 'wall';
+    grid.className = wall ? 'fil-wall' : 'fil-grid';
     if (!(state.data.items || []).length) {
       grid.innerHTML = `<div class="empty fil-empty">No filaments yet. Click <b>Add filament</b> or <b>Import CSV</b> (or drop a BambuMan CSV anywhere on this page).</div>`;
     } else if (!list.length) {
       grid.innerHTML = '<div class="empty fil-empty">No filaments match your filter.</div>';
     } else {
-      grid.innerHTML = list.map(cardHtml).join('');
+      const byId = new Map(state.data.items.map((i) => [i.id, i]));
+      grid.innerHTML = wall
+        ? wallHtml(state.data, list, pairSel)
+        : list.map((i) => cardHtml(i, byId.get(state.data.pairings?.[i.id]?.[0]?.id))).join('');
     }
     const sub = $view.querySelector('#fil-sub');
     if (sub) sub.textContent = summaryText();
@@ -195,6 +182,10 @@ export async function renderFilaments($view, params) {
       `<button type="button" data-stock="${k}" class="${filter.stock === k ? 'on' : ''}">${lbl}</button>`
     )).join('');
 
+    const viewButtons = [['cards', 'Cards'], ['wall', 'Color wall']].map(([k, lbl]) => (
+      `<button type="button" data-view="${k}" class="${filter.view === k ? 'on' : ''}">${lbl}</button>`
+    )).join('');
+
     $view.innerHTML = `
       <div class="fil-head">
         <div>
@@ -211,6 +202,7 @@ export async function renderFilaments($view, params) {
       ${state.notice ? `<div class="notice" id="fil-notice">${esc(state.notice)}</div>` : '<div id="fil-notice"></div>'}
 
       <div class="toolbar">
+        <div class="seg" id="fil-view" aria-label="View">${viewButtons}</div>
         <input type="search" id="fil-q" placeholder="Search color, brand, material, notes…" value="${esc(filter.q)}">
         ${facets.materials.length > 1 ? `<div class="seg" id="fil-mat" aria-label="Material filter">${matButtons}</div>` : ''}
         ${brandSelect}
@@ -434,6 +426,34 @@ export async function renderFilaments($view, params) {
       filter.stock = b.dataset.stock;
       $view.querySelectorAll('#fil-stock button').forEach((x) => x.classList.toggle('on', x === b));
       drawGridOnly();
+    });
+
+    $view.querySelector('#fil-view').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-view]');
+      if (!b) return;
+      filter.view = b.dataset.view;
+      $view.querySelectorAll('#fil-view button').forEach((x) => x.classList.toggle('on', x === b));
+      drawGridOnly();
+    });
+
+    // Color wall: pick a filament to see its nozzle pairing, swap the support, or edit
+    $view.querySelector('#fil-grid').addEventListener('click', (e) => {
+      const b = e.target.closest('.fw-tile, [data-support], [data-edit], [data-clear-pair]');
+      if (!b) return;
+      if (b.dataset.edit) {
+        openEditDialog(state.data.items.find((i) => i.id === b.dataset.edit));
+        return;
+      }
+      if (b.dataset.support) {
+        pairSel.support = b.dataset.support;
+      } else {
+        pairSel.part = b.dataset.id || '';
+        pairSel.support = '';
+      }
+      drawGridOnly();
+      // The redraw drops focus, and on a phone the panel may be scrolled out of view.
+      $view.querySelector('.fw-tile.is-part')?.focus({ preventScroll: true });
+      $view.querySelector('.fw-pair')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     });
 
     // Card actions: +/- spools, Edit, Delete

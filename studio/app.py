@@ -202,7 +202,16 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
     @app.get("/api/filaments")
     def filaments_list() -> JSONResponse:
         try:
-            payload = filament_store.list_payload()
+            payload = filament_store.list_payload(printer_monitor.loaded_filaments())
+        except filaments.FilamentError as exc:
+            raise HTTPException(500, str(exc)) from exc
+        return JSONResponse(payload, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/api/filaments/plan")
+    def filaments_plan(material: str = Query("")) -> JSONResponse:
+        """In-stock filaments with X2D support-interface pairings, for design-time decisions."""
+        try:
+            payload = filament_store.plan_payload(material, printer_monitor.loaded_filaments())
         except filaments.FilamentError as exc:
             raise HTTPException(500, str(exc)) from exc
         return JSONResponse(payload, headers={"Cache-Control": "no-cache"})

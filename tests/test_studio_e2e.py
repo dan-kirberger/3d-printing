@@ -387,6 +387,11 @@ def test_webgl_render_sanity_non_blank_and_changes(viewer_page):
     assert page_errors == []
 
 
+def _fil_card(page: Page, color_name: str):
+    """A card by its title: other cards may name the same color in their "2nd nozzle" line."""
+    return page.locator(".fil-card", has=page.locator("h3", has_text=color_name))
+
+
 def test_filaments_tab_add_step_filter_and_csv_import(browser_context, studio_server_url: str):
     """Browser E2E for the Filaments tab: add modal, +/- stepper, filters, and CSV preview/import."""
     page = browser_context.new_page()
@@ -410,11 +415,11 @@ def test_filaments_tab_add_step_filter_and_csv_import(browser_context, studio_se
         page.fill("#fe-spools", "1")
         page.locator("#fe-save").click()
 
-        page.locator(".fil-card", has_text="Charcoal").wait_for(state="visible", timeout=5_000)
-        assert "1 spool" in page.locator(".fil-card", has_text="Charcoal").inner_text()
+        _fil_card(page, "Charcoal").wait_for(state="visible", timeout=5_000)
+        assert "1 spool" in _fil_card(page, "Charcoal").inner_text()
 
         # Increment spool count via the '+' stepper
-        page.locator(".fil-card", has_text="Charcoal").locator('button[data-step="1"]').click()
+        _fil_card(page, "Charcoal").locator('button[data-step="1"]').click()
         page.locator(".fil-card", has_text="2 spools").wait_for(state="visible", timeout=5_000)
 
         # Import a BambuMan-style CSV with preview -> commit
@@ -431,7 +436,7 @@ def test_filaments_tab_add_step_filter_and_csv_import(browser_context, studio_se
         assert page.locator("#fi-preview .fi-table tbody tr").count() == 2
         page.locator("#fi-commit").click()
 
-        page.locator(".fil-card", has_text="Army Green").wait_for(state="visible", timeout=5_000)
+        _fil_card(page, "Army Green").wait_for(state="visible", timeout=5_000)
         assert page.locator(".fil-card").count() == 3
 
         # Filter by material PETG -> only Translucent Clear remains
@@ -444,6 +449,24 @@ def test_filaments_tab_add_step_filter_and_csv_import(browser_context, studio_se
         page.fill("#fil-q", "polymaker")
         assert page.locator(".fil-card").count() == 1
         assert "Army Green" in page.locator(".fil-card").first.inner_text()
+        page.fill("#fil-q", "")
+
+        # Chips on a card share one height and baseline (page-level .brand/.sub styles must not leak in)
+        boxes = _fil_card(page, "Charcoal").locator(".fil-tag").evaluate_all(
+            "els => els.map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; })"
+        )
+        assert len(boxes) == 3 and len({tuple(b) for b in boxes}) == 1, boxes
+
+        # Color wall: grouped by material, with a suggested pairing and PETG as support for a picked PLA
+        page.locator('#fil-view button[data-view="wall"]').click()
+        assert page.locator(".fw-tile").count() == 3
+        assert page.locator(".fw-group").count() == 2
+        assert "Good combo for a test print" in page.locator(".fw-pair").inner_text()
+        page.locator(".fw-tile", has_text="Army Green").click()
+        pair = page.locator(".fw-pair").inner_text()
+        assert "Print with Army Green" in pair and "PETG fallback" in pair
+        assert "Clear" in page.locator(".fw-tile.is-support").inner_text()
+        assert "v=wall" in page.url
 
         assert console_errors == [], f"Console errors: {console_errors}"
         assert page_errors == [], f"Page errors: {page_errors}"

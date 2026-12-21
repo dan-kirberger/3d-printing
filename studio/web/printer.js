@@ -300,8 +300,8 @@ function trayCardHtml(tray, unitIdx, trayIdx) {
   const cm = tray.catalog_match;
   const title = cm?.color_name || tray.sub_brand || tray.material || 'Unknown';
   const tags = [
-    tray.material ? `<span class="fil-tag mat">${esc(tray.material)}</span>` : '',
-    tray.subtype ? `<span class="fil-tag sub">${esc(tray.subtype)}</span>` : '',
+    tray.material ? `<span class="fil-tag tag-mat">${esc(tray.material)}</span>` : '',
+    tray.subtype ? `<span class="fil-tag tag-sub">${esc(tray.subtype)}</span>` : '',
     tray.is_bambu ? '<span class="fil-tag">RFID</span>' : '',
   ].filter(Boolean).join('');
 
