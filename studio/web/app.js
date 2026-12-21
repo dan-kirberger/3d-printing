@@ -665,23 +665,28 @@ document.getElementById('rebuild-force-btn').addEventListener('click', () => reb
 
 let printerSource = null;
 let printerRetryTimer = null;
+let printerSeq = 0;
 
 function applyPrinterSnapshot(snap) {
+  printerSeq++;
   state.printer = snap;
   renderPrinterHeaderPill($printerPill, snap);
   if (state.printerView) state.printerView.update();
 }
 
 async function fetchPrinterSnapshot() {
+  const seq = printerSeq;
   try {
-    applyPrinterSnapshot(await api('/api/printer'));
+    const snap = await api('/api/printer');
+    if (seq === printerSeq) applyPrinterSnapshot(snap);
   } catch { /* server restarting */ }
 }
 
 async function refreshPrinter(triggerPushall = true) {
   if (triggerPushall) {
+    const seq = printerSeq;
     const res = await api('/api/printer/refresh', { method: 'POST' });
-    if (res?.snapshot) applyPrinterSnapshot(res.snapshot);
+    if (res?.snapshot && seq === printerSeq) applyPrinterSnapshot(res.snapshot);
   } else {
     await fetchPrinterSnapshot();
   }
