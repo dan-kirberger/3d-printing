@@ -7,12 +7,12 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from studio import library
+from studio import filaments, library
 from studio.builder import Builder
 from studio.config import Settings, load
 
@@ -33,9 +33,38 @@ class MkdirBody(BaseModel):
     name: str
 
 
+class FilamentCreate(BaseModel):
+    brand: str = ""
+    material: str
+    subtype: str = ""
+    color_name: str
+    color_hex: str = ""
+    extra_colors: list[str] | str = []
+    spools: int = 1
+    location: str = ""
+    material_number: str = ""
+    rfid_uids: list[str] = []
+    notes: str = ""
+
+
+class FilamentPatch(BaseModel):
+    brand: str | None = None
+    material: str | None = None
+    subtype: str | None = None
+    color_name: str | None = None
+    color_hex: str | None = None
+    extra_colors: list[str] | str | None = None
+    spools: int | None = None
+    location: str | None = None
+    material_number: str | None = None
+    rfid_uids: list[str] | None = None
+    notes: str | None = None
+
+
 def create_app(settings: Settings | None = None, *, background: bool = True) -> FastAPI:
     s = settings or load()
     builder = Builder(s)
+    filament_store = filaments.FilamentStore(s.data, s.library)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -49,6 +78,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
     app = FastAPI(title="studio", lifespan=lifespan)
     app.state.settings = s
     app.state.builder = builder
+    app.state.filaments = filament_store
 
     # ---- app + model bundles --------------------------------------------------
 
@@ -156,5 +186,83 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
         target.mkdir(parents=False)
         library.give_to_share_owner(target)
         return {"path": library.rel_of(lib_root(), target)}
+
+    # ---- filaments ------------------------------------------------------------
+
+    @app.get("/api/filaments")
+    def filaments_list() -> JSONResponse:
+        try:
+            payload = filament_store.list_payload()
+        except filaments.FilamentError as exc:
+            raise HTTPException(500, str(exc)) from exc
+        return JSONResponse(payload, headers={"Cache-Control": "no-cache"})
+
+    @app.post("/api/filaments", status_code=201)
+    def filaments_create(body: FilamentCreate) -> dict:
+        try:
+            return filament_store.create(body.model_dump())
+        except filaments.FilamentError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.patch("/api/filaments/{item_id}")
+    def filaments_update(item_id: str, body: FilamentPatch) -> dict:
+        try:
+            updated = filament_store.update(item_id, body.model_dump(exclude_unset=True))
+        except filaments.FilamentError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if updated is None:
+            raise HTTPException(404, "No such filament.")
+        return updated
+
+    @app.delete("/api/filaments/{item_id}")
+    def filaments_delete(item_id: str) -> dict:
+        if not filament_store.delete(item_id):
+            raise HTTPException(404, "No such filament.")
+        return {"deleted": item_id}
+
+    @app.post("/api/filaments/import")
+    async def filaments_import(request: Request, dry_run: bool = Query(False)) -> dict:
+        ctype = (request.headers.get("content-type") or "").lower()
+        csv_text = ""
+        if "multipart/form-data" in ctype:
+            form = await request.form()
+            upload = form.get("file")
+            if upload is None or not hasattr(upload, "read"):
+                raise HTTPException(400, "Missing 'file' field in multipart upload.")
+            raw = await upload.read()
+            if len(raw) > 5 * 1024 * 1024:
+                raise HTTPException(413, "CSV file is too large (max 5 MB).")
+            csv_text = raw.decode("utf-8", errors="replace")
+            if str(form.get("dry_run") or "").strip().lower() in {"1", "true", "yes"}:
+                dry_run = True
+        elif "application/json" in ctype:
+            try:
+                body = await request.json()
+            except ValueError as exc:
+                raise HTTPException(400, "Invalid JSON body.") from exc
+            if not isinstance(body, dict):
+                raise HTTPException(400, "Expected JSON object with 'csv' field.")
+            csv_text = str(body.get("csv") or "")
+            if "dry_run" in body:
+                dry_run = bool(body["dry_run"])
+        else:
+            raw = await request.body()
+            if len(raw) > 5 * 1024 * 1024:
+                raise HTTPException(413, "CSV body is too large (max 5 MB).")
+            csv_text = raw.decode("utf-8", errors="replace")
+
+        try:
+            return filament_store.import_csv(csv_text, dry_run=dry_run)
+        except filaments.FilamentError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.get("/api/filaments/export.csv")
+    def filaments_export_csv() -> Response:
+        csv_text = filament_store.export_csv_text()
+        return Response(
+            content=csv_text,
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="filaments.csv"'},
+        )
 
     return app

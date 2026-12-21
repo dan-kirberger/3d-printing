@@ -1,4 +1,5 @@
 // Studio UI: hash router + views. No build step.
+import { renderFilaments } from './filaments.js';
 import { Viewer } from './viewer.js';
 
 const $view = document.getElementById('view');
@@ -660,11 +661,18 @@ function route() {
   const [pathPart, query] = hash.split('?');
   const params = new URLSearchParams(query || '');
   const segs = pathPart.split('/').filter(Boolean).map(decodeURIComponent);
-  const nav = segs[0] === 'models' || segs[0] === 'm' ? 'models' : segs[0] === 'library' || segs[0] === 'file' ? 'library' : 'projects';
+  const nav = segs[0] === 'models' || segs[0] === 'm'
+    ? 'models'
+    : segs[0] === 'filaments'
+      ? 'filaments'
+      : segs[0] === 'library' || segs[0] === 'file'
+        ? 'library'
+        : 'projects';
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === nav));
   window.scrollTo(0, 0);
   if (segs[0] === 'm' && segs[1]) return viewModel(segs[1]);
   if (segs[0] === 'models') return viewModels(params);
+  if (segs[0] === 'filaments') return renderFilaments($view, params);
   if (segs[0] === 'library') return viewLibrary(segs.slice(1).join('/'));
   if (segs[0] === 'file') return viewFile(segs.slice(1).join('/'));
   return viewProjects();

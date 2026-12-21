@@ -6,7 +6,7 @@ A web app on the Unraid server, reached over Tailscale. It builds every model in
 **As of 2026-12-20:** milestone 1 is **deployed on Unraid** from the Unraid template, with image `ghcr.io/dan-kirberger/studio`, which is publicly pullable. It's reachable at `https://studio.<tailnet>.ts.net` through Tailscale Serve, which passes the caller's tailnet identity, and on the LAN at port `8790`. The first build on Unraid built all 42 models with 0 failures in about 70 s. The library is mounted from `/mnt/user/studio`, which is the same share as `S:\` on the Windows PC.
 
 **Next steps, in order**
-1. Setup is finished (key expiry off, permissions and git polling verified on 2026-12-20). Electronics/cable layers (v2) and assembly playback + drag-to-fit (v3, #24) are implemented locally. Deploying them to Unraid needs the image update (*Check for Updates → apply update*), and the first build after it takes about 4–5 min because every bundle rebuilds and the LLM Deck re-simulates.
+1. Setup is finished (key expiry off, permissions and git polling verified on 2026-12-20). Electronics/cable layers (v2), assembly playback + drag-to-fit (v3, #24), and the Filaments inventory tab (#42) are implemented locally. Deploying them to Unraid needs the image update (*Check for Updates → apply update*), and the first build after it takes about 4–5 min because every bundle rebuilds and the LLM Deck re-simulates.
 2. Reinstall the template from the repo if it changes: `wget -O /boot/config/plugins/dockerMan/templates-user/my-studio.xml https://raw.githubusercontent.com/dan-kirberger/3d-printing/main/studio/unraid/studio.xml` in the Unraid terminal.
 3. Milestone 3, print effort scorecard: [#25](https://github.com/dan-kirberger/3d-printing/issues/25).
 4. Milestone 4, workhorse GPU tasks: [#26](https://github.com/dan-kirberger/3d-printing/issues/26).
@@ -23,10 +23,10 @@ All studio follow-ups are GitHub issues labelled `studio`; the issue holds the d
 | What | Where |
 | --- | --- |
 | Exporter | `tools/studio_export.py` |
-| App (FastAPI) | `studio/app.py`, `studio/builder.py`, `studio/library.py`, `studio/config.py` |
-| UI | `studio/web/` (`app.js` views + router, `viewer.js` three.js viewer) |
+| App (FastAPI) | `studio/app.py`, `studio/builder.py`, `studio/filaments.py`, `studio/library.py`, `studio/config.py` |
+| UI | `studio/web/` (`app.js` views + router, `viewer.js` three.js viewer, `filaments.js` filament inventory) |
 | Image / deploy | `studio/Dockerfile`, `studio/compose.yaml`, `studio/unraid/studio.xml`, `.github/workflows/studio-image.yml` |
-| Tests | `tests/test_studio.py`, `tests/test_studio_e2e.py` |
+| Tests | `tests/test_studio.py`, `tests/test_filaments.py`, `tests/test_studio_e2e.py` |
 
 ```bash
 uv run python tools/studio_export.py         # expect "Done: N built, M cached, 0 failed"
@@ -41,6 +41,11 @@ docker build -f studio/Dockerfile -t studio:dev .
 - Is there a URL scheme for "Open in Bambu Studio" from the desktop browser? Unverified, so not in the UI; tracked in #27.
 
 ## History
+### v3.2 — 2026-12-20 — Filament Inventory tab & CSV import (#42, checked locally)
+- **Why:** keep a lightweight catalog of owned filament brands, materials, finishes, and color swatches directly inside Studio without running Spoolman or tracking remaining gram usage, while still supporting BambuMan's Android NFC "No backend" CSV exports.
+- **Changed:** added `studio/filaments.py` (atomic JSON store at `<library>/filaments.json` with Unraid `0o666` / `nobody:users` permissions, falling back to `STUDIO_DATA/filaments.json`; hex/RGBA normalization, multi-color `extra_colors`, material/subtype splitting, BambuMan/Bambuddy/generic CSV importer with dry-run preview and RFID UID deduplication, and CSV export), wired `/api/filaments` CRUD + `/api/filaments/import` + `/api/filaments/export.csv` in `studio/app.py`, built the responsive `#/filaments` UI in `studio/web/filaments.js` (swatch cards with multi-color gradients and translucent sheen, quick `−`/`+` spool steppers, search/material/brand/stock filters, add/edit modal, drag-and-drop/pasted CSV preview modal), and added unit/API tests (`tests/test_filaments.py`) plus a Playwright E2E test (`tests/test_studio_e2e.py`).
+- **Result:** `ruff check .`, all unit/API tests (`tests/test_filaments.py` + `tests/test_studio.py`), and all 6 Playwright E2E tests pass locally. Not yet deployed to Unraid.
+
 ### v3.1 — 2026-12-20 — Playwright browser E2E tests (#39, checked locally)
 - **Why:** catch browser/Three.js regressions (scrubber state sync, CDN importmap loading, `three-mesh-bvh` collision highlighting, WebGL canvas rendering) automatically in CI without building slow real models.
 - **Changed:** added `playwright` (`e2e` dependency group, enabled in `default-groups`, excluded from `studio/Dockerfile`) and `e2e` pytest marker in `pyproject.toml`, exposed a frozen read-only `window.__studioViewer` inspection/capture hook in `studio/web/viewer.js` and `studio/web/app.js`, wrote `tests/test_studio_e2e.py` against a fast 2-box synthetic `ASSEMBLY_SPEC` served by the real FastAPI app on an ephemeral port under headless Chromium + SwiftShader WebGL, and added a parallel `studio-e2e` CI job in `.github/workflows/ci.yml`.
