@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from studio import library
+from studio import filament_pairing, library
 
 SCHEMA_VERSION = 1
 FILENAME = "filaments.json"
@@ -33,6 +33,7 @@ COMMON_BRANDS = (
     "Prusament",
     "Hatchbox",
     "Inland",
+    "Insignia",
     "Creality",
     "VoxelPLA",
 )
@@ -493,7 +494,15 @@ class FilamentStore:
                 "materials": list(COMMON_MATERIALS),
                 "subtypes": list(COMMON_SUBTYPES),
             },
+            "pairings": filament_pairing.pairings(items),
+            "color_order": filament_pairing.color_order(items),
+            "test_run": filament_pairing.plan(items)["test_run"],
         }
+
+    def plan_payload(self, material: str = "") -> dict[str, Any]:
+        with self._lock:
+            doc, _ = self._read_unlocked()
+        return filament_pairing.plan(_sort_items(list(doc["items"])), material)
 
     def create(self, payload: dict[str, Any]) -> dict[str, Any]:
         with self._lock:

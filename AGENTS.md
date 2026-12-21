@@ -19,7 +19,7 @@ This workspace is a cross-platform (macOS + Windows) parametric CAD and prototyp
 - **Dual-Nozzle Build Volume**: `235.5 × 256 × 256 mm` (account for dual-toolhead clearance whenever using both nozzles)
 - **Hotends**: Dual hardened-steel nozzles (default `0.4 mm`), up to `300 °C`
 - **Heatbed / Chamber**: Up to `120 °C` bed, active chamber heating up to `65 °C` (suitable for PLA, PETG, TPU, ABS, ASA, PC, PA/CF)
-- **Dual-Nozzle Advantage**: Dedicated support-interface material on Nozzle 2 (e.g., PETG interface for PLA or vice versa, or Bambu Support filament) enables clean flat overhangs without heavy purge waste.
+- **Dual-Nozzle Advantage**: Dedicated support-interface material on Nozzle 2 (e.g., PETG interface for PLA or vice versa, or Bambu Support filament) enables clean flat overhangs without heavy purge waste. The studio app's `GET /api/filaments/plan` lists which of these pairings are in stock right now (see the `bambu-x2d-slicing` skill), so check it before choosing material or support strategy.
 
 ## Workspace Layout
 - `models/*.py` — Parametric `build123d` model scripts (version-controlled in Git). Every script should define a `build()` function returning a `Part`, `Solid`, or `Compound` oriented for printing with its bottom face resting flat on **`Z = 0`**.

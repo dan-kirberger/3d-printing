@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from studio import filaments
+from studio import filament_pairing, filaments
 from studio.app import create_app
 from studio.config import Settings
 
@@ -218,3 +218,92 @@ def test_csv_import_rejects_bad_headers(tmp_path):
     with _client(tmp_path) as client:
         res = client.post("/api/filaments/import", json={"csv": "foo,bar\n1,2\n"})
         assert res.status_code == 400
+
+
+def _fil(material: str, color: str, hx: str = "", **kw) -> dict:
+    base = {"id": f"{material}-{color}", "brand": "", "subtype": "", "spools": 1}
+    return {**base, "material": material, "color_name": color, "color_hex": hx, **kw}
+
+
+def _option_ids(part: dict, items: list[dict]) -> list[str]:
+    return [o["id"] for o in filament_pairing.interface_options(part, items)]
+
+
+def test_pairing_prefers_dedicated_support_then_closest_petg():
+    white = _fil("PLA", "White", "#FFFFFF")
+    items = [
+        white,
+        _fil("PLA", "Red", "#C12E1F"),
+        _fil("PETG", "Black", "#000000"),
+        _fil("PETG", "Light Gray", "#DDDDDD"),
+        _fil("PETG", "Empty", "#FFFFFF", spools=0),
+        _fil("PETG-CF", "Carbon", "#222222"),
+        _fil("TPU", "Gray", "#888888"),
+        _fil("Support for PLA/PETG", "Black", "#000000"),
+        _fil("Support for ABS", "White", "#FFFFFF"),
+    ]
+    assert _option_ids(white, items) == ["Support for PLA/PETG-Black", "PETG-Light Gray", "PETG-Black"]
+    kinds = [o["kind"] for o in filament_pairing.interface_options(white, items)]
+    assert kinds == ["dedicated", "fallback", "fallback"]
+
+
+def test_pairing_other_materials():
+    items = [
+        _fil("PLA", "White", "#FFFFFF"),
+        _fil("PLA", "Black", "#000000"),
+        _fil("Support", "Natural", notes="for ABS"),
+        _fil("Support", "Unlabelled"),
+    ]
+    # PLA under PETG works both ways round, and clear parts avoid dark specks.
+    assert _option_ids(_fil("PETG", "Clear", "#000000", subtype="Translucent"), items) == ["PLA-White", "PLA-Black"]
+    assert _option_ids(_fil("ASA", "Gray", "#888888"), items) == ["Support-Natural"]
+    assert _option_ids(_fil("TPU", "Gray", "#888888"), items) == []
+    assert _option_ids(items[2], items) == []
+
+
+def test_clear_filament_is_not_black_and_sorts_first():
+    clear = _fil("PETG", "Clear", "#000000", subtype="Translucent")
+    black = _fil("PETG", "Black", "#000000")
+    red = _fil("PLA", "Red", "#C12E1F")
+    white = _fil("PLA", "White", "#FFFFFF")
+    assert filament_pairing.is_clear(clear) and not filament_pairing.is_clear(black)
+    assert _option_ids(red, [black, clear]) == ["PETG-Clear", "PETG-Black"]
+    assert filament_pairing.color_order([red, black, white, clear]) == [
+        "PETG-Clear",
+        "PLA-White",
+        "PETG-Black",
+        "PLA-Red",
+    ]
+
+
+def test_plan_api_and_list_pairings(tmp_path):
+    client = _client(tmp_path)
+    empty = client.get("/api/filaments/plan").json()
+    assert empty["test_run"] is None and empty["summary"] == "No filament in stock."
+
+    def add(**kw) -> str:
+        return client.post("/api/filaments", json=kw).json()["id"]
+
+    yellow = add(brand="Insignia", material="PLA", subtype="Basic", color_name="Yellow", color_hex="#D3DD40")
+    charcoal = add(brand="Bambu Lab", material="PLA", subtype="Matte", color_name="Charcoal", spools=3)
+    clear = add(brand="Bambu Lab", material="PETG", color_name="Clear", color_hex="#000000")
+    gone = add(material="PLA", color_name="Gone", spools=0)
+
+    plan = client.get("/api/filaments/plan").json()
+    assert plan["test_run"]["part"]["id"] == charcoal
+    assert plan["test_run"]["support_interface"]["id"] == clear
+    assert "Charcoal" in plan["summary"] and "support interface" in plan["summary"]
+    assert [m["material"] for m in plan["materials"]] == ["PLA", "PETG"]
+    assert plan["materials"][0]["support_interface"] == "fallback"
+    assert plan["printer"]["dual_nozzle_volume_mm"] == [235.5, 256, 256]
+
+    petg = client.get("/api/filaments/plan", params={"material": "petg"}).json()
+    assert [m["material"] for m in petg["materials"]] == ["PETG"]
+    assert petg["test_run"]["part"]["id"] == clear
+    assert client.get("/api/filaments/plan", params={"material": "ASA"}).json()["summary"] == "No ASA in stock."
+
+    listing = client.get("/api/filaments").json()
+    assert "Insignia" in listing["suggestions"]["brands"]
+    assert listing["pairings"][yellow][0]["id"] == clear
+    assert gone not in listing["pairings"]
+    assert set(listing["color_order"]) == {yellow, charcoal, clear, gone}
