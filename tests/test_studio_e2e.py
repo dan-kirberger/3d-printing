@@ -115,7 +115,7 @@ def _decode_png_data_url(data_url: str) -> np.ndarray:
 
 
 @pytest.fixture(scope="module")
-def studio_server_url(tmp_path_factory: pytest.TempPathFactory) -> str:
+def studio_server(tmp_path_factory: pytest.TempPathFactory):
     """Export the synthetic mini_assembly bundle and serve it via the real FastAPI app."""
     root = tmp_path_factory.mktemp("studio_e2e")
     script = root / "mini_assembly.py"
@@ -186,11 +186,16 @@ def studio_server_url(tmp_path_factory: pytest.TempPathFactory) -> str:
         pytest.fail("Studio test server failed to start within 10 s")
 
     try:
-        yield base_url
+        yield base_url, app
     finally:
         server.should_exit = True
         thread.join(timeout=5.0)
         sock.close()
+
+
+@pytest.fixture(scope="module")
+def studio_server_url(studio_server) -> str:
+    return studio_server[0]
 
 
 @pytest.fixture(scope="module")
@@ -456,12 +461,122 @@ def test_filaments_tab_add_step_filter_and_csv_import(browser_context, studio_se
         page.locator('#fil-view button[data-view="wall"]').click()
         assert page.locator(".fw-tile").count() == 3
         assert page.locator(".fw-group").count() == 2
-        assert "Ready for a test print" in page.locator(".fw-pair").inner_text()
+        assert "Good combo for a test print" in page.locator(".fw-pair").inner_text()
         page.locator(".fw-tile", has_text="Army Green").click()
         pair = page.locator(".fw-pair").inner_text()
         assert "Print with Army Green" in pair and "PETG fallback" in pair
         assert "Clear" in page.locator(".fw-tile.is-support").inner_text()
         assert "v=wall" in page.url
+
+        assert console_errors == [], f"Console errors: {console_errors}"
+        assert page_errors == [], f"Page errors: {page_errors}"
+    finally:
+        page.close()
+
+
+def test_printer_tab_live_sse_progress_ams_and_save_to_filaments(browser_context, studio_server):
+    """Browser E2E for live Printer status: unconfigured setup, SSE live update, header pill, AMS, and save."""
+    base_url, app = studio_server
+    page = browser_context.new_page()
+    console_errors: list[str] = []
+    page_errors: list[str] = []
+    page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+    page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+    try:
+        page.goto(f"{base_url}/#/printer", wait_until="domcontentloaded")
+        page.locator(".pr-setup").wait_for(state="visible", timeout=10_000)
+        assert page.locator("#printer-pill").is_hidden()
+
+        # Push a live dual-nozzle X2D telemetry payload over SSE (no page reload!)
+        app.state.printer.ingest_message(
+            {
+                "print": {
+                    "gcode_state": "RUNNING",
+                    "stg_cur": 0,
+                    "subtask_name": "mini_assembly_plate1.gcode.3mf",
+                    "mc_percent": 64,
+                    "mc_remaining_time": 72,
+                    "layer_num": 128,
+                    "total_layer_num": 200,
+                    "spd_lvl": 2,
+                    "spd_mag": 100,
+                    "bed_temper": 60.0,
+                    "bed_target_temper": 60.0,
+                    "cooling_fan_speed": "12",
+                    "device": {
+                        "extruder": {
+                            "state": 16,
+                            "info": [
+                                {"id": 0, "temp": (0 << 16) | 40, "snow": (0 << 8) | 1},
+                                {"id": 1, "temp": (220 << 16) | 220, "snow": (0 << 8) | 0},
+                            ],
+                        },
+                        "nozzle": {
+                            "info": [
+                                {"id": 0, "diameter": 0.4},
+                                {"id": 1, "diameter": 0.4},
+                            ]
+                        },
+                        "ctc": {"info": {"temp": (45 << 16) | 44}},
+                    },
+                    "ams": {
+                        "tray_now": "0",
+                        "ams": [
+                            {
+                                "id": "0",
+                                "humidity": "5",
+                                "humidity_raw": "22",
+                                "temp": "26.5",
+                                "tray": [
+                                    {
+                                        "id": "0",
+                                        "tray_type": "PLA",
+                                        "tray_sub_brands": "PLA Matte",
+                                        "tray_color": "31B48AFF",
+                                        "tray_info_idx": "GFA01",
+                                        "tray_uuid": "RFID-E2E-MINT",
+                                        "remain": 82,
+                                    },
+                                    {
+                                        "id": "1",
+                                        "tray_type": "PETG",
+                                        "tray_sub_brands": "PETG HF",
+                                        "tray_color": "FF6B35FF",
+                                        "remain": 45,
+                                    },
+                                    {"id": "2"},
+                                    {"id": "3"},
+                                ],
+                            }
+                        ],
+                    },
+                }
+            },
+            connected=True,
+        )
+
+        # Header live pill & dashboard update automatically via SSE
+        page.locator("#printer-pill").wait_for(state="visible", timeout=5_000)
+        assert "64%" in page.locator("#printer-pill").inner_text()
+        page.locator(".pr-pct", has_text="64%").wait_for(state="visible", timeout=5_000)
+        assert "Left Nozzle" in page.locator(".pr-temps").inner_text()
+        assert "Right Nozzle" in page.locator(".pr-temps").inner_text()
+        assert "220°C / 220°C" in page.locator(".pr-temps").inner_text()
+        assert "mini assembly" in page.locator(".pr-model-link").inner_text().lower()
+
+        # AMS 1 shows 2 loaded slots + 2 empty slots
+        assert page.locator(".pr-slot").count() == 4
+        assert page.locator(".pr-slot.active").count() == 2
+
+        # Save A1 spool to Filaments in one click -> updates slot card to "In Filaments"
+        page.locator('.pr-save-fil[data-save-unit="0"][data-save-tray="0"]').click()
+        page.locator(".pr-cat-match", has_text="Bambu Lab").wait_for(state="visible", timeout=5_000)
+
+        # Incremental SSE progress update propagates live
+        app.state.printer.ingest_message({"print": {"mc_percent": 75, "mc_remaining_time": 45}}, connected=True)
+        page.locator(".pr-pct", has_text="75%").wait_for(state="visible", timeout=5_000)
+        assert "75%" in page.locator("#printer-pill").inner_text()
 
         assert console_errors == [], f"Console errors: {console_errors}"
         assert page_errors == [], f"Page errors: {page_errors}"

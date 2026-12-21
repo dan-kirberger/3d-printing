@@ -2,19 +2,21 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from studio import filaments, library
 from studio.builder import Builder
 from studio.config import Settings, load
+from studio.printer import PrinterMonitor
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 CHUNK = 1024 * 1024
@@ -65,6 +67,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
     s = settings or load()
     builder = Builder(s)
     filament_store = filaments.FilamentStore(s.data, s.library)
+    printer_monitor = PrinterMonitor(s, filament_store)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -72,13 +75,16 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
         s.out.mkdir(parents=True, exist_ok=True)
         if background:
             builder.start_background()
+            printer_monitor.start()
         yield
+        printer_monitor.stop()
         builder.stop()
 
     app = FastAPI(title="studio", lifespan=lifespan)
     app.state.settings = s
     app.state.builder = builder
     app.state.filaments = filament_store
+    app.state.printer = printer_monitor
 
     # ---- app + model bundles --------------------------------------------------
 
@@ -98,6 +104,10 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
             "library": s.library is not None and s.library.is_dir(),
             "managed_clone": bool(s.git_url),
             "branch": s.git_branch,
+            "printer": {
+                "configured": printer_monitor.configured,
+                "name": s.printer_name,
+            },
             "you": who(request),
         }
 
@@ -192,7 +202,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
     @app.get("/api/filaments")
     def filaments_list() -> JSONResponse:
         try:
-            payload = filament_store.list_payload()
+            payload = filament_store.list_payload(printer_monitor.loaded_filaments())
         except filaments.FilamentError as exc:
             raise HTTPException(500, str(exc)) from exc
         return JSONResponse(payload, headers={"Cache-Control": "no-cache"})
@@ -201,7 +211,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
     def filaments_plan(material: str = Query("")) -> JSONResponse:
         """In-stock filaments with X2D support-interface pairings, for design-time decisions."""
         try:
-            payload = filament_store.plan_payload(material)
+            payload = filament_store.plan_payload(material, printer_monitor.loaded_filaments())
         except filaments.FilamentError as exc:
             raise HTTPException(500, str(exc)) from exc
         return JSONResponse(payload, headers={"Cache-Control": "no-cache"})
@@ -209,9 +219,11 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
     @app.post("/api/filaments", status_code=201)
     def filaments_create(body: FilamentCreate) -> dict:
         try:
-            return filament_store.create(body.model_dump())
+            created = filament_store.create(body.model_dump())
         except filaments.FilamentError as exc:
             raise HTTPException(400, str(exc)) from exc
+        printer_monitor.notify()
+        return created
 
     @app.patch("/api/filaments/{item_id}")
     def filaments_update(item_id: str, body: FilamentPatch) -> dict:
@@ -221,12 +233,14 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
             raise HTTPException(400, str(exc)) from exc
         if updated is None:
             raise HTTPException(404, "No such filament.")
+        printer_monitor.notify()
         return updated
 
     @app.delete("/api/filaments/{item_id}")
     def filaments_delete(item_id: str) -> dict:
         if not filament_store.delete(item_id):
             raise HTTPException(404, "No such filament.")
+        printer_monitor.notify()
         return {"deleted": item_id}
 
     @app.post("/api/filaments/import")
@@ -261,9 +275,12 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
             csv_text = raw.decode("utf-8", errors="replace")
 
         try:
-            return filament_store.import_csv(csv_text, dry_run=dry_run)
+            result = filament_store.import_csv(csv_text, dry_run=dry_run)
         except filaments.FilamentError as exc:
             raise HTTPException(400, str(exc)) from exc
+        if not dry_run:
+            printer_monitor.notify()
+        return result
 
     @app.get("/api/filaments/export.csv")
     def filaments_export_csv() -> Response:
@@ -272,6 +289,46 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
             content=csv_text,
             media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": 'attachment; filename="filaments.csv"'},
+        )
+
+    # ---- live printer telemetry -----------------------------------------------
+
+    @app.get("/api/printer")
+    def printer_status() -> JSONResponse:
+        return JSONResponse(printer_monitor.snapshot(), headers={"Cache-Control": "no-cache"})
+
+    @app.post("/api/printer/refresh")
+    def printer_refresh() -> JSONResponse:
+        requested = printer_monitor.request_pushall(force=True)
+        return JSONResponse(
+            {"requested": requested, "snapshot": printer_monitor.snapshot()},
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    @app.get("/api/printer/events")
+    async def printer_events(request: Request) -> StreamingResponse:
+        async def stream():
+            with printer_monitor.subscribe() as queue:
+                initial = printer_monitor.snapshot()
+                yield f"event: status\ndata: {json.dumps(initial)}\n\n"
+                while True:
+                    if await request.is_disconnected():
+                        break
+                    try:
+                        snap = await asyncio.wait_for(queue.get(), timeout=25.0)
+                    except asyncio.TimeoutError:
+                        yield ": keepalive\n\n"
+                        continue
+                    yield f"event: status\ndata: {json.dumps(snap)}\n\n"
+
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
         )
 
     return app

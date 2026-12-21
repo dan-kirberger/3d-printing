@@ -28,15 +28,16 @@ const inStock = (item) => (item.spools || 0) > 0;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const shortLabel = (item) => [item.brand, item.material, item.subtype].filter(Boolean).join(' ');
 
-function tileHtml(item, role) {
+function tileHtml(item, role, slot) {
   const out = !inStock(item);
   const flag = role ? `<span class="fw-role">${role === 'part' ? 'Main' : 'Support'}</span>` : '';
   const count = out ? '<span class="fw-count">Out</span>'
     : item.spools > 1 ? `<span class="fw-count">×${item.spools}</span>` : '';
+  const ams = slot ? `<span class="fw-ams" title="Loaded in the printer">${esc(slot)}</span>` : '';
   const sub = [item.brand, item.subtype].filter(Boolean).join(' · ');
   return `<button type="button" class="fw-tile${out ? ' out' : ''}${role ? ` is-${role}` : ''}" data-id="${esc(item.id)}"
       title="${esc(`${shortLabel(item)} ${item.color_name} · ${plural(item.spools || 0, 'spool')}`)}">
-    <span ${swatchAttrs(item, 'fw-swatch')}>${flag}${count}</span>
+    <span ${swatchAttrs(item, 'fw-swatch')}>${flag}${ams}${count}</span>
     <span class="fw-name">${esc(item.color_name)}</span>
     <span class="fw-sub">${esc(sub)}</span>
   </button>`;
@@ -68,6 +69,9 @@ function pairPanelHtml(data, sel) {
   const pair = currentPair(data, sel);
   if (!pair) return '';
   const { part, options, option, support, byId } = pair;
+  const slotNote = (item) => (data.loaded?.[item.id] ? ` · <span class="fw-kind">loaded in ${esc(data.loaded[item.id])}</span>` : '');
+  const ready = support && data.loaded?.[part.id] && data.loaded?.[support.id];
+  const suggestion = ready ? 'Loaded and ready for a test print' : 'Good combo for a test print';
   let right;
   if (support) {
     const kind = option.kind === 'dedicated' ? 'support filament' : `${esc(support.material)} fallback`;
@@ -76,7 +80,7 @@ function pairPanelHtml(data, sel) {
         const item = byId.get(o.id);
         return `<button type="button" data-support="${esc(o.id)}" title="${esc(o.label)}" aria-label="Use ${esc(o.label)}"><span ${swatchAttrs(item, 'fw-dot')}></span></button>`;
       }).join('')}</div>` : '';
-    right = `${slotHtml('2nd nozzle · support interface', support, ` · <span class="fw-kind">${kind}</span>`)}${others}`;
+    right = `${slotHtml('2nd nozzle · support interface', support, ` · <span class="fw-kind">${kind}</span>${slotNote(support)}`)}${others}`;
   } else {
     let why = 'No matching support interface in stock. Design it to print without supports.';
     if (!inStock(part)) why = 'Out of stock.';
@@ -85,11 +89,11 @@ function pairPanelHtml(data, sel) {
   }
   return `<section class="fw-pair" aria-label="Nozzle pairing">
     <div class="fw-pair-head">
-      <h2>${pair.suggested ? 'Ready for a test print' : `Print with ${esc(part.color_name)}`}</h2>
+      <h2>${pair.suggested ? suggestion : `Print with ${esc(part.color_name)}`}</h2>
       <button type="button" class="ghost" data-edit="${esc(part.id)}">Edit</button>
       ${pair.suggested ? '' : '<button type="button" class="ghost" data-clear-pair>Clear</button>'}
     </div>
-    <div class="fw-pair-body">${slotHtml('Main nozzle · part', part)}<span class="fw-plus" aria-hidden="true">+</span><div class="fw-aux">${right}</div></div>
+    <div class="fw-pair-body">${slotHtml('Main nozzle · part', part, slotNote(part))}<span class="fw-plus" aria-hidden="true">+</span><div class="fw-aux">${right}</div></div>
     ${support ? `<p class="fw-tip">${esc(option.why)} Use it for the interface only, with top Z distance and interface spacing at 0.</p>` : ''}
   </section>`;
 }
@@ -106,7 +110,7 @@ export function wallHtml(data, items, sel) {
   const sections = [...groups].sort((a, b) => spools(b[1]) - spools(a[1]) || a[0].localeCompare(b[0]))
     .map(([material, list]) => {
       list.sort((a, b) => inStock(b) - inStock(a) || (order.get(a.id) ?? 1e6) - (order.get(b.id) ?? 1e6));
-      const tiles = list.map((i) => tileHtml(i, i === pair?.part ? 'part' : i === pair?.support ? 'support' : '')).join('');
+      const tiles = list.map((i) => tileHtml(i, i === pair?.part ? 'part' : i === pair?.support ? 'support' : '', data.loaded?.[i.id])).join('');
       return `<section class="fw-group">
         <h2>${esc(material)} <span class="small">${plural(list.length, 'filament')} · ${plural(spools(list), 'spool')}</span></h2>
         <div class="fw-tiles">${tiles}</div>

@@ -132,8 +132,14 @@ def label(item: dict[str, Any]) -> str:
     return " ".join(p for p in parts if p)
 
 
-def interface_options(part: dict[str, Any], items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """In-stock filaments to load in the aux nozzle as support interface for `part`, best first."""
+def interface_options(
+    part: dict[str, Any], items: list[dict[str, Any]], loaded: dict[str, str] | None = None
+) -> list[dict[str, Any]]:
+    """In-stock filaments to load in the aux nozzle as support interface for `part`, best first.
+
+    `loaded` maps catalog ids to the slot they are in right now (from the live printer, if connected).
+    """
+    loaded = loaded or {}
     if is_support(part):
         return []
     fam = family(part)
@@ -152,8 +158,10 @@ def interface_options(part: dict[str, Any], items: list[dict[str, Any]]) -> list
         else:
             continue
         odd_finish = 0 if str(item.get("subtype") or "").lower() in _PLAIN_SUBTYPES else 1
+        slot = loaded.get(item["id"], "")
         option = {"id": item["id"], "label": label(item), "kind": kind, "why": why, "color_distance": dist}
-        ranked.append(((tier, odd_finish, dist, -item["spools"]), option))
+        option["loaded_in"] = slot
+        ranked.append(((tier, 0 if slot else 1, odd_finish, dist, -item["spools"]), option))
     ranked.sort(key=lambda r: r[0])
     return [opt for _, opt in ranked[:MAX_OPTIONS]]
 
@@ -167,19 +175,21 @@ def color_order(items: list[dict[str, Any]]) -> list[str]:
     return [i["id"] for i in sorted(_usable(items), key=color_sort_key)]
 
 
-def pairings(items: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+def pairings(items: list[dict[str, Any]], loaded: dict[str, str] | None = None) -> dict[str, list[dict[str, Any]]]:
     """Interface options for every in-stock part filament, keyed by catalog id."""
     items = _usable(items)
-    return {i["id"]: interface_options(i, items) for i in items if in_stock(i) and not is_support(i)}
+    return {i["id"]: interface_options(i, items, loaded) for i in items if in_stock(i) and not is_support(i)}
 
 
-def _brief(item: dict[str, Any]) -> dict[str, Any]:
+def _brief(item: dict[str, Any], loaded: dict[str, str]) -> dict[str, Any]:
     keys = ("id", "brand", "material", "subtype", "color_name", "color_hex", "extra_colors", "spools", "location")
-    return {"label": label(item), **{k: item.get(k) for k in keys}}
+    return {"label": label(item), **{k: item.get(k) for k in keys}, "loaded_in": loaded.get(item["id"], "")}
 
 
-def _pick_test_run(parts: list[dict[str, Any]], pairs: dict[str, list[dict[str, Any]]]) -> dict[str, Any] | None:
-    """Cheapest-to-burn combo: easy material, plain finish, most spools, and an interface to match."""
+def _pick_test_run(
+    parts: list[dict[str, Any]], pairs: dict[str, list[dict[str, Any]]], loaded: dict[str, str]
+) -> dict[str, Any] | None:
+    """Cheapest-to-burn combo: easy material, already loaded, plain finish, most spools, and a match."""
     if not parts:
         return None
 
@@ -188,6 +198,7 @@ def _pick_test_run(parts: list[dict[str, Any]], pairs: dict[str, list[dict[str, 
         return (
             {"PLA": 0, "PETG": 1}.get(fam, 2),
             1 if _FILLED_RE.search(_text(i)) else 0,
+            0 if i["id"] in loaded else 1,
             0 if str(i.get("subtype") or "").lower() in _PLAIN_SUBTYPES else 1,
             0 if pairs.get(i["id"]) else 1,
             -i["spools"],
@@ -200,13 +211,17 @@ def _pick_test_run(parts: list[dict[str, Any]], pairs: dict[str, list[dict[str, 
     support = options[0] if options else None
     why = [f"{part['spools']} spool{'s' if part['spools'] != 1 else ''} of {part['material']} in stock"]
     why.append(support["why"] if support else "No matching support interface in stock, so print it support-free")
-    return {"part": _brief(part), "support_interface": support, "why": why}
+    ready_now = part["id"] in loaded and bool(support and support["loaded_in"])
+    if ready_now:
+        why.insert(0, f"Both are loaded now ({loaded[part['id']]} and {support['loaded_in']})")
+    return {"part": _brief(part, loaded), "support_interface": support, "ready_now": ready_now, "why": why}
 
 
-def plan(items: list[dict[str, Any]], material: str = "") -> dict[str, Any]:
+def plan(items: list[dict[str, Any]], material: str = "", loaded: dict[str, str] | None = None) -> dict[str, Any]:
     """What can be printed right now, for design-time decisions (material, color, support strategy)."""
     items = _usable(items)
-    pairs = pairings(items)
+    loaded = loaded or {}
+    pairs = pairings(items, loaded)
     parts = [i for i in items if i["id"] in pairs]
     if material:
         want = material.strip().lower()
@@ -226,12 +241,12 @@ def plan(items: list[dict[str, Any]], material: str = "") -> dict[str, Any]:
                 "spools": sum(i["spools"] for i in members),
                 "support_interface": support,
                 "filaments": [
-                    {**_brief(i), "support_options": pairs[i["id"]]} for i in sorted(members, key=color_sort_key)
+                    {**_brief(i, loaded), "support_options": pairs[i["id"]]} for i in sorted(members, key=color_sort_key)
                 ],
             }
         )
 
-    test_run = _pick_test_run(parts, pairs)
+    test_run = _pick_test_run(parts, pairs, loaded)
     if test_run is None:
         summary = f"No {material.strip()} in stock." if material.strip() else "No filament in stock."
     else:
@@ -239,6 +254,8 @@ def plan(items: list[dict[str, Any]], material: str = "") -> dict[str, Any]:
         summary = f"In stock: {have}. Test run: {test_run['part']['label']}"
         si = test_run["support_interface"]
         summary += f" with {si['label']} as support interface." if si else ", without a support interface."
+        if test_run["ready_now"]:
+            summary += f" Both are loaded now ({test_run['part']['loaded_in']} and {si['loaded_in']})."
     return {
         "summary": summary,
         "test_run": test_run,

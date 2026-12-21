@@ -1,12 +1,22 @@
 // Studio UI: hash router + views. No build step.
 import { renderFilaments } from './filaments.js';
+import { mountPrinterView, renderPrinterHeaderPill } from './printer.js';
 import { Viewer } from './viewer.js';
 
 const $view = document.getElementById('view');
 const $build = document.getElementById('build');
+const $printerPill = document.getElementById('printer-pill');
 const $logDialog = document.getElementById('log-dialog');
 
-const state = { catalog: null, info: null, status: null, viewer: null, catalogStamp: '' };
+const state = {
+  catalog: null,
+  info: null,
+  status: null,
+  printer: null,
+  printerView: null,
+  viewer: null,
+  catalogStamp: '',
+};
 
 // ---- helpers ------------------------------------------------------------------
 
@@ -651,10 +661,63 @@ const rebuild = async (force) => {
 document.getElementById('rebuild-btn').addEventListener('click', () => rebuild(false));
 document.getElementById('rebuild-force-btn').addEventListener('click', () => rebuild(true));
 
+// ---- live printer SSE ------------------------------------------------------------
+
+let printerSource = null;
+let printerRetryTimer = null;
+let printerSeq = 0;
+
+function applyPrinterSnapshot(snap) {
+  printerSeq++;
+  state.printer = snap;
+  renderPrinterHeaderPill($printerPill, snap);
+  if (state.printerView) state.printerView.update();
+}
+
+async function fetchPrinterSnapshot() {
+  const seq = printerSeq;
+  try {
+    const snap = await api('/api/printer');
+    if (seq === printerSeq) applyPrinterSnapshot(snap);
+  } catch { /* server restarting */ }
+}
+
+async function refreshPrinter(triggerPushall = true) {
+  if (triggerPushall) {
+    const seq = printerSeq;
+    const res = await api('/api/printer/refresh', { method: 'POST' });
+    if (res?.snapshot && seq === printerSeq) applyPrinterSnapshot(res.snapshot);
+  } else {
+    await fetchPrinterSnapshot();
+  }
+}
+
+function connectPrinterEvents() {
+  if (printerSource) { printerSource.close(); printerSource = null; }
+  clearTimeout(printerRetryTimer);
+  if (typeof EventSource === 'undefined') {
+    fetchPrinterSnapshot();
+    return;
+  }
+  const es = new EventSource('/api/printer/events');
+  printerSource = es;
+  es.addEventListener('status', (ev) => {
+    try {
+      applyPrinterSnapshot(JSON.parse(ev.data));
+    } catch { /* ignore malformed event */ }
+  });
+  es.onerror = () => {
+    if (es.readyState === EventSource.CLOSED) {
+      printerRetryTimer = setTimeout(connectPrinterEvents, 5000);
+    }
+  };
+}
+
 // ---- router ----------------------------------------------------------------------
 
 function route() {
   disposeViewer();
+  state.printerView = null;
   $view.classList.remove('full');
   $view.ondragenter = $view.ondragleave = $view.ondragover = $view.ondrop = null;
   const hash = location.hash.slice(1) || '/';
@@ -665,14 +728,25 @@ function route() {
     ? 'models'
     : segs[0] === 'filaments'
       ? 'filaments'
-      : segs[0] === 'library' || segs[0] === 'file'
-        ? 'library'
-        : 'projects';
+      : segs[0] === 'printer'
+        ? 'printer'
+        : segs[0] === 'library' || segs[0] === 'file'
+          ? 'library'
+          : 'projects';
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === nav));
   window.scrollTo(0, 0);
   if (segs[0] === 'm' && segs[1]) return viewModel(segs[1]);
   if (segs[0] === 'models') return viewModels(params);
   if (segs[0] === 'filaments') return renderFilaments($view, params);
+  if (segs[0] === 'printer') {
+    state.printerView = mountPrinterView($view, {
+      getSnapshot: () => state.printer,
+      getCatalog: () => state.catalog,
+      onRefresh: refreshPrinter,
+    });
+    if (!state.printer) fetchPrinterSnapshot();
+    return;
+  }
   if (segs[0] === 'library') return viewLibrary(segs.slice(1).join('/'));
   if (segs[0] === 'file') return viewFile(segs.slice(1).join('/'));
   return viewProjects();
@@ -691,4 +765,5 @@ window.addEventListener('hashchange', route);
   document.querySelector('.brand').title = `studio ${v}${state.info.commit ? ` (${state.info.commit.slice(0, 7)})` : ''}`;
   route();
   pollStatus();
+  connectPrinterEvents();
 })();
