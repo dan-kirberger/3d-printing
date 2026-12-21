@@ -22,6 +22,7 @@ dev = [
 studio = [
     "fastapi>=0.168.3",
     "httpx>=0.29.0",
+    "paho-mqtt>=2.1.0",
     "python-multipart>=0.0.37",
     "uvicorn>=0.58.0",
 ]

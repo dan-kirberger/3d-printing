@@ -7,6 +7,7 @@ A web app for this repo. It builds every `models/*.py` and lets you browse them 
 - **Model page**: orbit the model on an X2D 256 mm plate grid. You can toggle parts, solo one, explode assemblies, cut the model at a height, and switch on X-ray. It shows size, grams, X2D fit, bed contact and overhangs, and has STEP / 3MF / STL / GLB downloads.
 - **Electronics and cables**: assemblies with an `ASSEMBLY_SPEC` (the LLM Deck today) also show their boards from the vendors' STEP files, plus each cable along the route the simulator found, coloured by its slack check. There are *Printed / Electronics / Cables* layer toggles; X-ray fades just the printed shell. A Simulation panel lists the `simulate_assembly` results, including each cable's length and slack.
 - **Filaments**: lightweight brand/material/subtype/color swatch catalog stored as `filaments.json` on the `studio` share (or `STUDIO_DATA`), with quick spool `−`/`+` steppers, filters, CSV export, and a preview-first CSV importer for BambuMan ("No backend" NFC export), Bambuddy, or spreadsheets (with automatic RFID tag deduplication).
+- **Printer**: live read-only Bambu Lab telemetry over local MQTT (TLS port `8883`, streamed to the browser via Server-Sent Events). Works even while the printer stays in **Bambu Cloud mode** with Bambu Handy enabled (no LAN-Only Mode required). Shows print progress, layer count, ETA, dual-nozzle/bed/chamber temperatures, fans, HMS alerts, and live AMS / AMS HT / external spool inventory cross-referenced with Studio's Filaments catalog (with one-click *+ Save to Filaments*). A live status pill also appears in the top bar from any tab.
 - **Library**: the `studio` Unraid share. Upload by dragging files onto the page, make folders, and view STL / 3MF / OBJ / GLB / PLY files in the same viewer (with their measured size).
 
 It runs on the Unraid server. The container keeps a clone of this repo in `/data/repo` and checks GitHub every 5 minutes. When there's a new commit it pulls and rebuilds only the models whose inputs changed. A model's inputs are its file, the model files it imports, `models/lib/` and the export tools. A full rebuild of all 42 models takes about a minute.
@@ -41,6 +42,11 @@ The container runs as root, like gifslop. Files it writes to the share are hande
 | `STUDIO_DATA` | `/data` | app state (everything in it except the Tailscale state can be deleted and rebuilt) |
 | `STUDIO_BUILD_ON_START` | `1` | build at startup (with a git URL: always; without: only if nothing is built yet) |
 | `STUDIO_UID` / `STUDIO_GID` | `99` / `100` | owner given to files the app writes to the share |
+| `STUDIO_PRINTER_HOST` | *(unset)* | LAN IP of the Bambu Lab printer (must be reachable from the container on TCP port `8883`) |
+| `STUDIO_PRINTER_SERIAL` | *(unset)* | printer serial number (used for `device/<serial>/report` MQTT subscription) |
+| `STUDIO_PRINTER_ACCESS_CODE` | *(unset)* | 8-character local Access Code from the printer screen (read-only MQTT password; keeps Bambu Cloud enabled) |
+| `STUDIO_PRINTER_NAME` | `Bambu Lab X2D` | display name shown in the Printer tab |
+| `STUDIO_PRINTER_PORT` | `8883` | local MQTT over TLS port |
 
 ## Run it locally
 
@@ -58,7 +64,8 @@ docker compose -f studio/compose.yaml up -d --build   # the real image
 | --- | --- |
 | `tools/studio_export.py` | builds models into `<out>/models/<stem>/<key>/` (GLB with one node per body, thumbnail, STEP/3MF/STL, `meta.json`) and writes `catalog.json` (models plus `MODELS.md` projects) and `status.json` (progress) |
 | `studio/builder.py` | pulls the managed clone and runs the exporter in a subprocess, one build at a time |
-| `studio/app.py` | FastAPI: `/api/catalog`, `/api/status`, `/api/log`, `POST /api/rebuild`, `/bundle/...`, `/api/filaments` (CRUD + CSV import/export), library list/upload/mkdir and `/library/...` downloads |
+| `studio/app.py` | FastAPI: `/api/catalog`, `/api/status`, `/api/log`, `POST /api/rebuild`, `/bundle/...`, `/api/filaments` (CRUD + CSV import/export), `/api/printer` + `/api/printer/events` (SSE) + `POST /api/printer/refresh`, library list/upload/mkdir and `/library/...` downloads |
+| `studio/printer.py` | local read-only Bambu MQTT TLS client (`paho-mqtt`), dual-nozzle (X2D/H2D) & single-nozzle telemetry parser, AMS inventory + filament catalog cross-referencing, and SSE fan-out |
 | `studio/filaments.py` | thread-safe JSON filament catalog (`filaments.json`), BambuMan/Bambuddy CSV importer with RFID deduplication, and CSV exporter |
 | `studio/library.py` | library path safety (nothing escapes the share), listings, upload names |
 | `studio/web/` | the UI: plain ES modules and three.js from a CDN, no build step |
