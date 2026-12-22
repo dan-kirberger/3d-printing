@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from studio import filaments, library, previews
 from studio.builder import Builder
 from studio.config import Settings, load
+from studio.mcp import mount_mcp
 from studio.printer import PrinterMonitor
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -346,5 +347,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
                 "X-Accel-Buffering": "no",
             },
         )
+
+    mount_mcp(app)
 
     return app

@@ -10,6 +10,7 @@ A web app for this repo. It builds every `models/*.py` and lets you browse them 
 - **Filaments**: lightweight brand/material/subtype/color swatch catalog stored as `filaments.json` on the `studio` share (or `STUDIO_DATA`), with quick spool `−`/`+` steppers, filters, CSV export, and a preview-first CSV importer for BambuMan ("No backend" NFC export), Bambuddy, or spreadsheets (with automatic RFID tag deduplication; re-importing a known tag only fills in missing details such as the Bambu filament code). Swatches hint at the finish (matte, wood, metal, silk, sparkle, marble, CF/GF), and a finish filter narrows the list. The default *Colors* view is a compact color wall grouped by material and finish; picking a swatch shows what to load in the X2D's second nozzle, either as a second color (same material) or as support interface (dedicated support filament first, then PETG for PLA or PLA for PETG). *Details* shows full cards for editing and spool counts. With a live printer, both views mark loaded spools with their AMS slot, a *Loaded* toggle shows only those, and spool changes appear without a reload. A loaded spool that isn't in the catalog still shows up. Out-of-stock filament is hidden by default; finish, brand and stock filters sit behind a *Filters* button.
 - **Printer**: live read-only Bambu Lab telemetry over local MQTT (TLS port `8883`, streamed to the browser via Server-Sent Events). Works even while the printer stays in **Bambu Cloud mode** with Bambu Handy enabled (no LAN-Only Mode required). Shows print progress, layer count, ETA, dual-nozzle/bed/chamber temperatures, fans, HMS alerts, and live AMS / AMS HT / external spool inventory cross-referenced with Studio's Filaments catalog (with one-click *+ Save to Filaments*). A live status pill also appears in the top bar from any tab.
 - **Library**: the `studio` Unraid share. Upload by dragging files onto the page, make folders, and view STL / 3MF / OBJ / GLB / PLY files in the same viewer (with their measured size).
+- **MCP server (`/mcp`)**: Streamable HTTP JSON-RPC 2.0 endpoint for agent sessions (T3 Code, Antigravity, Claude Code) across Windows, macOS, and worktrees to query the model catalog, filament inventory, live printer/AMS status, library share files (without needing local SMB mounts), and draft 3D previews.
 
 It runs on the Unraid server. The container keeps a clone of this repo in `/data/repo` and checks GitHub every 5 minutes. When there's a new commit it pulls and rebuilds only the models whose inputs changed. A model's inputs are its file, the model files it imports, `models/lib/` and the export tools. A full rebuild of all 42 models takes about a minute.
 
@@ -60,6 +61,43 @@ STUDIO_URL=http://localhost:8790 uv run python tools/studio_preview.py models/de
 docker compose -f studio/compose.yaml up -d --build   # the real image
 ```
 
+## MCP Server (`/mcp`)
+
+Studio exposes a lightweight, stateless **Streamable HTTP MCP** (JSON-RPC 2.0) endpoint at `<studio-url>/mcp` (for example `http://localhost:8790/mcp` locally or `https://<studio-url>/mcp` over Tailscale). It runs directly in-process with zero extra container dependencies.
+
+### Exposed tools
+
+| Tool | Purpose |
+| --- | --- |
+| `list_models` | Browse built CAD models and `MODELS.md` projects (filter by `project`, `status`, `search`). |
+| `get_model_meta` | Inspect a model's dimensions, X2D fit, warnings/errors, parts, simulation results, assembly phases, and download URLs. |
+| `list_filaments` | Query owned filaments (filter by `material`, `brand`, `subtype`, `in_stock_only`, `loaded_only`) with optional X2D dual-nozzle `include_plan` pairings. |
+| `get_printer_status` | Read live Bambu Lab X2D job progress, ETA, temps, fans, HMS alerts, and loaded AMS/external spools matched to the filament catalog. |
+| `list_library` | Browse `/library/projects/<project>/` and other share folders without needing SMB mounted locally. |
+| `read_library_file` | Read text notes/CSV/JSON files (with safe `max_bytes` cap) or inspect image/binary metadata (optional `include_image_data=true` for images <= 2 MB). |
+| `list_previews` | List active draft 3D previews under `STUDIO_DATA/previews/` (returns an empty list if none exist). |
+| `delete_preview` | Remove a draft 3D preview by safe `slug`. |
+
+### Connecting agent clients
+
+Replace `<studio-url>` with your Studio base URL (e.g. `http://localhost:8790` locally or your Tailscale Studio URL).
+
+- **Claude Code:**
+  ```bash
+  claude mcp add --transport http studio <studio-url>/mcp
+  ```
+- **T3 Code:** Add a Streamable HTTP MCP server named `studio` pointing to `<studio-url>/mcp` (via T3 Code's MCP server settings / `t3_mcp_server_update`).
+- **Antigravity:** Add a remote HTTP MCP server entry to your Antigravity MCP config (`mcp_config.json`):
+  ```json
+  {
+    "mcpServers": {
+      "studio": {
+        "serverUrl": "<studio-url>/mcp"
+      }
+    }
+  }
+  ```
+
 ## How it fits together
 
 | File | What it does |
@@ -68,7 +106,8 @@ docker compose -f studio/compose.yaml up -d --build   # the real image
 | `tools/studio_preview.py` | exports one local model script in a temp dir, zips the bundle, uploads it to `POST /api/previews/<slug>` (`--url` or `STUDIO_URL`), and prints the `#/preview/<slug>` link |
 | `studio/previews.py` | thread-safe atomic draft preview store (`STUDIO_DATA/previews/<slug>/`) with slug/zip-slip/size validation, TTL pruning, CRUD API (`/api/previews`), and `/preview-bundle/<slug>/...` serving |
 | `studio/builder.py` | pulls the managed clone and runs the exporter in a subprocess, one build at a time |
-| `studio/app.py` | FastAPI: `/api/catalog`, `/api/status`, `/api/log`, `POST /api/rebuild`, `/bundle/...`, `/api/previews` + `/preview-bundle/...`, `/api/filaments` (CRUD + CSV import/export), `/api/filaments/plan` (what's in stock, nozzle pairings and a suggested test-print combo; `?material=PLA` narrows it), `/api/printer` + `/api/printer/events` (SSE) + `POST /api/printer/refresh`, library list/upload/mkdir and `/library/...` downloads |
+| `studio/app.py` | FastAPI: `/api/catalog`, `/api/status`, `/api/log`, `POST /api/rebuild`, `/bundle/...`, `/api/previews` + `/preview-bundle/...`, `/api/filaments` (CRUD + CSV import/export), `/api/filaments/plan` (what's in stock, nozzle pairings and a suggested test-print combo; `?material=PLA` narrows it), `/api/printer` + `/api/printer/events` (SSE) + `POST /api/printer/refresh`, library list/upload/mkdir and `/library/...` downloads, plus `/mcp` mount |
+| `studio/mcp.py` | stateless Streamable HTTP JSON-RPC 2.0 MCP server (`/mcp`) exposing catalog, filament, printer, library, and draft preview tools |
 | `studio/printer.py` | local read-only Bambu MQTT TLS client (`paho-mqtt`), dual-nozzle (X2D/H2D) & single-nozzle telemetry parser, AMS inventory + filament catalog cross-referencing, and SSE fan-out |
 | `studio/filaments.py` | thread-safe JSON filament catalog (`filaments.json`), BambuMan/Bambuddy CSV importer with RFID deduplication, and CSV exporter |
 | `studio/filament_pairing.py` | X2D dual-nozzle rules: ranks in-stock second colors and support-interface filaments for each part filament and builds the `/plan` payload |
