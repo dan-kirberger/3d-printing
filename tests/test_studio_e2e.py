@@ -388,7 +388,7 @@ def test_webgl_render_sanity_non_blank_and_changes(viewer_page):
 
 
 def _fil_card(page: Page, color_name: str):
-    """A card by its title: other cards may name the same color in their "2nd nozzle" line."""
+    """A card by its title: other cards may name the same color in their "Support interface" line."""
     return page.locator(".fil-card", has=page.locator("h3", has_text=color_name))
 
 
@@ -470,14 +470,17 @@ def test_filaments_tab_add_step_filter_and_csv_import(browser_context, studio_se
         )
         assert len(boxes) == 3 and len({tuple(b) for b in boxes}) == 1, boxes
 
-        # Color wall: grouped by material, with a suggested pairing and PETG as support for a picked PLA
+        # Color wall: grouped by material, with both uses of the 2nd nozzle offered for a picked PLA
         page.locator('#fil-view button[data-view="wall"]').click()
         assert page.locator(".fw-tile").count() == 4
         assert page.locator(".fw-group").count() == 2
         assert "Good combo for a test print" in page.locator(".fw-pair").inner_text()
         page.locator(".fw-tile", has_text="Army Green").click()
         pair = page.locator(".fw-pair").inner_text()
-        assert "Print with Army Green" in pair and "PETG fallback" in pair
+        assert "Print with Army Green" in pair
+        assert "Charcoal" in page.locator('.fw-use[data-role="color"]').inner_text()
+        assert "PETG" in page.locator('.fw-use[data-role="support"]').inner_text()
+        assert "Charcoal" in page.locator(".fw-tile.is-color").inner_text()
         assert "Clear" in page.locator(".fw-tile.is-support").inner_text()
         assert "v=wall" in page.url
 
@@ -581,6 +584,7 @@ def test_printer_tab_live_sse_progress_ams_and_save_to_filaments(browser_context
         # AMS 1 shows 2 loaded slots + 2 empty slots
         assert page.locator(".pr-slot").count() == 4
         assert page.locator(".pr-slot.active").count() == 2
+        assert "main nozzle" in page.locator(".pr-feeds").inner_text().lower()
 
         # Save A1 spool to Filaments in one click -> updates slot card to "In Filaments"
         page.locator('.pr-save-fil[data-save-unit="0"][data-save-tray="0"]').click()

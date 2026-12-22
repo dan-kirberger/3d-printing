@@ -492,8 +492,8 @@ class FilamentStore:
             library.give_to_share_owner(path)
         return path, storage
 
-    def list_payload(self, loaded: dict[str, str] | None = None) -> dict[str, Any]:
-        """Catalog plus pairings. `loaded` maps catalog ids to the AMS slot they are in right now."""
+    def list_payload(self, loaded: filament_pairing.Loaded | None = None) -> dict[str, Any]:
+        """Catalog plus pairings. `loaded` maps catalog ids to the slots (and nozzles) they are in right now."""
         with self._lock:
             doc, storage = self._read_unlocked()
             items = _sort_items(list(doc["items"]))
@@ -517,7 +517,7 @@ class FilamentStore:
             "test_run": filament_pairing.plan(items, loaded=loaded)["test_run"],
         }
 
-    def plan_payload(self, material: str = "", loaded: dict[str, str] | None = None) -> dict[str, Any]:
+    def plan_payload(self, material: str = "", loaded: filament_pairing.Loaded | None = None) -> dict[str, Any]:
         with self._lock:
             doc, _ = self._read_unlocked()
         return filament_pairing.plan(_sort_items(list(doc["items"])), material, loaded)

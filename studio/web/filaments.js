@@ -50,7 +50,7 @@ function cardHtml(item, support) {
       <div class="fil-tags">${tags}</div>
       ${metaParts ? `<div class="fil-meta">${metaParts}</div>` : ''}
       ${item.notes ? `<p class="fil-notes">${esc(item.notes)}</p>` : ''}
-      ${support ? `<div class="fil-meta fil-support" title="Load in the 2nd nozzle as support interface"><span ${swatchAttrs(support, 'fw-dot')}></span>2nd nozzle: ${esc([support.color_name, support.material].join(' '))}</div>` : ''}
+      ${support ? `<div class="fil-meta fil-support" title="Best support interface to load in the 2nd nozzle"><span ${swatchAttrs(support, 'fw-dot')}></span>Support interface: ${esc([support.color_name, support.material].join(' '))}</div>` : ''}
     </div>
     <div class="fil-foot">
       <div class="fil-stepper" aria-label="Spool count">
@@ -90,7 +90,7 @@ export async function renderFilaments($view, params) {
     stock: params.get('s') || 'all',
     view: params.get('v') === 'wall' ? 'wall' : 'cards',
   };
-  const pairSel = { part: '', support: '' }; // color wall selection; empty = suggested test print
+  const pairSel = { part: '', color: '', support: '' }; // color wall selection; empty = suggested test print
 
   const state = { data, notice: '', pendingCsv: '', pendingPreview: null };
 
@@ -164,7 +164,7 @@ export async function renderFilaments($view, params) {
       const byId = new Map(state.data.items.map((i) => [i.id, i]));
       grid.innerHTML = wall
         ? wallHtml(state.data, list, pairSel)
-        : list.map((i) => cardHtml(i, byId.get(state.data.pairings?.[i.id]?.[0]?.id))).join('');
+        : list.map((i) => cardHtml(i, byId.get(state.data.pairings?.[i.id]?.support?.[0]?.id))).join('');
     }
     const sub = $view.querySelector('#fil-sub');
     if (sub) sub.textContent = summaryText();
@@ -461,18 +461,19 @@ export async function renderFilaments($view, params) {
       drawGridOnly();
     });
 
-    // Color wall: pick a filament to see its nozzle pairing, swap the support, or edit
+    // Color wall: pick a filament to see its nozzle pairing, swap the second color or support, or edit
     $view.querySelector('#fil-grid').addEventListener('click', (e) => {
-      const b = e.target.closest('.fw-tile, [data-support], [data-edit], [data-clear-pair]');
+      const b = e.target.closest('.fw-tile, [data-pick], [data-edit], [data-clear-pair]');
       if (!b) return;
       if (b.dataset.edit) {
         openEditDialog(state.data.items.find((i) => i.id === b.dataset.edit));
         return;
       }
-      if (b.dataset.support) {
-        pairSel.support = b.dataset.support;
+      if (b.dataset.pick) {
+        pairSel[b.dataset.use] = b.dataset.pick;
       } else {
         pairSel.part = b.dataset.id || '';
+        pairSel.color = '';
         pairSel.support = '';
       }
       drawGridOnly();
