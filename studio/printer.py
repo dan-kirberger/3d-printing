@@ -348,6 +348,19 @@ def _parse_tray(
     }
 
 
+def _unit_nozzle(raw_unit: dict[str, Any], is_ht: bool) -> str:
+    """Which X2D nozzle an AMS unit feeds: "main" (left, extruder 1) or "second" (right, extruder 0).
+
+    Bits 8-11 of the unit's hex `info` hold the bound extruder (same decoding as Bambu Studio). Without
+    them, assume this printer's setup: the AMS HT feeds the second nozzle and a regular AMS the main one.
+    """
+    try:
+        extruder = (int(str(raw_unit.get("info")), 16) >> 8) & 0xF
+    except ValueError:
+        extruder = None
+    return {0: "second", 1: "main"}.get(extruder, "second" if is_ht else "main")
+
+
 def _parse_extruders(p: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[tuple[int, int], str]]:
     """Extract nozzle/extruder telemetry and a map of `(ams_id, slot_id) -> nozzle_label`."""
     device = p.get("device") if isinstance(p.get("device"), dict) else {}
@@ -499,6 +512,7 @@ def parse_report(
         tray_now = None
     ams_units_raw = ams_block.get("ams") if isinstance(ams_block.get("ams"), list) else []
 
+    dual = len(extruders) > 1
     ams_units: list[dict[str, Any]] = []
     std_idx = 0
     ht_idx = 0
@@ -562,6 +576,7 @@ def parse_report(
                 "id": uid,
                 "name": unit_name,
                 "unit_type": "AMS HT" if is_ht else "AMS",
+                "nozzle": _unit_nozzle(raw_unit, is_ht) if dual else "",
                 "humidity_index": hum_idx if hum_idx is not None and 1 <= hum_idx <= 5 else None,
                 "humidity_pct": hum_pct,
                 "humidity_label": hum_label,
@@ -618,6 +633,10 @@ def parse_report(
                 catalog_items=items,
             )
         )
+
+    # The external holders are wired like the extruders: 254 is left (main), 255 is right (second).
+    for tray in external_trays:
+        tray["nozzle"] = {254: "main", 255: "second"}.get(tray["ams_id"], "") if dual else ""
 
     # HMS / alerts
     alerts: list[dict[str, Any]] = []
@@ -876,17 +895,18 @@ class PrinterMonitor:
             "telemetry": parsed,
         }
 
-    def loaded_filaments(self) -> dict[str, str]:
-        """Catalog filaments in the AMS or on external spools right now, as `{id: slot label}`."""
+    def loaded_filaments(self) -> dict[str, list[dict[str, str]]]:
+        """Catalog filaments in the AMS or on external spools right now, as `{id: [{slot, nozzle}]}`."""
         snap = self.snapshot()
         ams = (snap["telemetry"] or {}).get("ams") if snap["connected"] else None
         if not ams:
             return {}
-        trays = [t for unit in ams["units"] for t in unit["trays"]] + ams["external"]
-        loaded: dict[str, str] = {}
-        for tray in trays:
+        trays = [(t, unit["nozzle"]) for unit in ams["units"] for t in unit["trays"]]
+        trays += [(t, t["nozzle"]) for t in ams["external"]]
+        loaded: dict[str, list[dict[str, str]]] = {}
+        for tray, nozzle in trays:
             if tray["catalog_match"]:
-                loaded.setdefault(tray["catalog_match"]["id"], tray["label"])
+                loaded.setdefault(tray["catalog_match"]["id"], []).append({"slot": tray["label"], "nozzle": nozzle})
         return loaded
 
     # ---- SSE pub/sub ----------------------------------------------------------

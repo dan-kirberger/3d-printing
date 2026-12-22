@@ -209,7 +209,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
 
     @app.get("/api/filaments/plan")
     def filaments_plan(material: str = Query("")) -> JSONResponse:
-        """In-stock filaments with X2D support-interface pairings, for design-time decisions."""
+        """In-stock filaments with X2D second-nozzle pairings, for design-time decisions."""
         try:
             payload = filament_store.plan_payload(material, printer_monitor.loaded_filaments())
         except filaments.FilamentError as exc:

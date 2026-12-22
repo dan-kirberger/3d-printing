@@ -335,6 +335,8 @@ function trayCardHtml(tray, unitIdx, trayIdx) {
   </article>`;
 }
 
+const NOZZLE_LABEL = { main: 'Feeds main nozzle (left)', second: 'Feeds 2nd nozzle (right)' };
+
 function amsSectionHtml(ams) {
   const units = ams?.units || [];
   const ext = ams?.external || [];
@@ -355,6 +357,7 @@ function amsSectionHtml(ams) {
     if (u.humidity_label) humParts.push(u.humidity_label);
 
     const pills = [
+      u.nozzle ? `<span class="pill pr-feeds">${NOZZLE_LABEL[u.nozzle]}</span>` : '',
       humParts.length ? `<span class="pill pr-hum ${humCls}">${esc(humParts.join(' · '))}</span>` : '',
       u.temp_c != null ? `<span class="pill">${esc(u.temp_c)}°C</span>` : '',
       u.dry_time_min ? `<span class="pill pr-drying">Drying · ${esc(fmtDuration(u.dry_time_min))}</span>` : '',

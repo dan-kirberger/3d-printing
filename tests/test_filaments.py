@@ -310,6 +310,32 @@ def test_clear_filament_is_not_black_and_sorts_first():
     ]
 
 
+def test_second_color_is_same_material_with_contrast_and_what_feeds_the_second_nozzle():
+    white = _fil("PLA", "White", "#FFFFFF")
+    items = [
+        white,
+        _fil("PLA", "Ivory", "#FAFAF5"),
+        _fil("PLA", "Red", "#C12E1F"),
+        _fil("PLA", "Black", "#000000"),
+        _fil("PLA", "Gold", "#E0A030", subtype="Silk"),
+        _fil("PLA-CF", "Carbon", "#111111"),
+        _fil("PLA", "Empty", "#0000FF", spools=0),
+        _fil("PETG", "Black", "#000000"),
+        _fil("Support for PLA", "Black", "#000000"),
+    ]
+
+    def ids(loaded=None):
+        return [o["id"] for o in filament_pairing.color_options(white, items, loaded)]
+
+    assert ids() == ["PLA-Black", "PLA-Red", "PLA-Gold"]
+    # Only a slot feeding the second nozzle makes a filament ready; the main AMS can't reach it.
+    in_main, in_second = {"slot": "A3", "nozzle": "main"}, {"slot": "H1-1", "nozzle": "second"}
+    assert ids({"PLA-Red": [in_main]})[0] == "PLA-Black"
+    assert ids({"PLA-Red": [in_main, in_second]})[0] == "PLA-Red"
+    tpu = _fil("TPU", "Black", "#000000")
+    assert filament_pairing.color_options(tpu, [tpu, _fil("TPU", "White", "#FFFFFF")]) == []
+
+
 def test_plan_api_and_list_pairings(tmp_path):
     client = _client(tmp_path)
     empty = client.get("/api/filaments/plan").json()
@@ -338,6 +364,7 @@ def test_plan_api_and_list_pairings(tmp_path):
 
     listing = client.get("/api/filaments").json()
     assert "Insignia" in listing["suggestions"]["brands"]
-    assert listing["pairings"][yellow][0]["id"] == clear
+    assert listing["pairings"][yellow]["support"][0]["id"] == clear
+    assert [o["id"] for o in listing["pairings"][yellow]["color"]] == [charcoal]
     assert gone not in listing["pairings"]
     assert set(listing["color_order"]) == {yellow, charcoal, clear, gone}

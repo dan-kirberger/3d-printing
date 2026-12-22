@@ -95,6 +95,7 @@ def _dual_nozzle_payload() -> dict:
                 "ams": [
                     {
                         "id": "0",
+                        "info": "1103",  # bits 8-11 = extruder 1 (left, main nozzle)
                         "humidity": "5",
                         "humidity_raw": "21",
                         "temp": "26.4",
@@ -133,6 +134,7 @@ def _dual_nozzle_payload() -> dict:
                     },
                     {
                         "id": "128",  # AMS HT (single slot + active drying)
+                        "info": "2004",  # bits 8-11 = extruder 0 (right, second nozzle)
                         "humidity": "4",
                         "humidity_raw": "18",
                         "temp": "54.8",
@@ -220,6 +222,8 @@ def test_parse_dual_nozzle_x2d_report_and_catalog_matching(tmp_path):
     assert ams1["humidity_index"] == 5 and ams1["humidity_pct"] == 21 and ams1["humidity_label"] == "Dry"
     assert ams_ht["dry_time_min"] == 135 and ams_ht["unit_type"] == "AMS HT"
 
+    assert (ams1["nozzle"], ams_ht["nozzle"]) == ("main", "second")
+
     a1, a2, a3, a4 = ams1["trays"]
     assert a1["label"] == "A1" and a1["active"] is True and a1["active_nozzle"] == "left"
     assert a1["catalog_match"]["id"] == charcoal["id"] and a1["catalog_match"]["match"] == "rfid"
@@ -243,6 +247,7 @@ def test_parse_dual_nozzle_x2d_report_and_catalog_matching(tmp_path):
     # External vir_slots
     ext = parsed["ams"]["external"]
     assert len(ext) == 2
+    assert [t["nozzle"] for t in ext] == ["main", "second"]
     assert ext[0]["label"] == "External (L)" and ext[0]["material"] == "ASA" and ext[0]["empty"] is False
     assert ext[1]["label"] == "External (R)" and ext[1]["empty"] is True
 
@@ -398,14 +403,48 @@ def test_filament_plan_prefers_what_is_loaded_in_the_ams(tmp_path):
     assert offline["test_run"]["part"]["id"] == red and offline["test_run"]["ready_now"] is False
     assert offline["test_run"]["support_interface"]["id"] == clear
 
-    client.app.state.printer.ingest_message(_dual_nozzle_payload(), connected=True)
-    live = client.get("/api/filaments/plan").json()
-    assert live["test_run"]["ready_now"] is True
-    assert (live["test_run"]["part"]["id"], live["test_run"]["part"]["loaded_in"]) == (charcoal, "A1")
+    # Ice Blue PETG sits in A2, but that AMS feeds the main nozzle, so nothing is ready for the second one.
+    payload = _dual_nozzle_payload()
+    client.app.state.printer.ingest_message(payload, connected=True)
+    live = client.get("/api/filaments/plan").json()["test_run"]
+    assert (live["part"]["id"], live["part"]["loaded_in"], live["part"]["ready"]) == (charcoal, "A1", True)
+    assert live["ready_now"] is False
+    ice_slots = [{"slot": "A2", "nozzle": "main"}]
+    assert client.get("/api/filaments").json()["loaded"] == {
+        charcoal: [{"slot": "A1", "nozzle": "main"}],
+        ice: ice_slots,
+    }
+
+    def load_ht(material: str, color: str) -> dict:
+        tray = {"id": "0", "tray_type": material, "tray_sub_brands": material, "tray_color": color}
+        payload["print"]["ams"]["ams"][1]["tray"] = [tray]
+        client.app.state.printer.ingest_message(payload, connected=True)
+        return client.get("/api/filaments/plan").json()
+
+    # The same PETG in the AMS HT as well: ready as support interface.
+    live = load_ht("PETG", "E6F2FFFF")
+    assert live["test_run"]["ready_for"] == ["support interface"]
     assert live["test_run"]["support_interface"]["id"] == ice
-    assert "Both are loaded now (A1 and A2)" in live["summary"]
-    assert client.get("/api/filaments").json()["loaded"] == {charcoal: "A1", ice: "A2"}
+    assert live["test_run"]["support_interface"]["loaded_in"] == "H1-1"
+    assert "Loaded now: A1 (main nozzle) and H1-1 (support interface)" in live["summary"]
+    assert client.get("/api/filaments").json()["loaded"][ice] == [*ice_slots, {"slot": "H1-1", "nozzle": "second"}]
+
+    # Another PLA in the AMS HT: ready as second color.
+    live = load_ht("PLA", "C12E1FFF")["test_run"]
+    assert (live["part"]["id"], live["second_color"]["id"], live["ready_for"]) == (charcoal, red, ["second color"])
 
     # Stale telemetry from a disconnected printer must not claim anything is loaded.
     client.app.state.printer.ingest_message({"print": {}}, connected=False)
     assert client.get("/api/filaments").json()["loaded"] == {}
+
+
+def test_ams_nozzle_falls_back_to_unit_type_and_is_blank_on_single_nozzle_printers():
+    payload = _dual_nozzle_payload()
+    units = payload["print"]["ams"]["ams"]
+    units[0].pop("info")
+    units[1]["info"] = "E04"  # 0xE = not bound to an extruder
+    assert [u["nozzle"] for u in printer.parse_report(payload)["ams"]["units"]] == ["main", "second"]
+
+    payload["print"]["device"].pop("extruder")
+    parsed = printer.parse_report(payload)["ams"]
+    assert {u["nozzle"] for u in parsed["units"]} | {t["nozzle"] for t in parsed["external"]} == {""}

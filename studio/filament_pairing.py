@@ -1,10 +1,14 @@
-"""X2D dual-nozzle pairing rules: which owned filament to load as support interface for another.
+"""X2D dual-nozzle pairing rules: which owned filament to load in the second nozzle next to another.
 
-The main nozzle (direct drive) prints the part; the auxiliary nozzle (Bowden) prints only the thin
-interface layer between part and supports. Filaments that don't bond to the part can touch it with
-no air gap, so flat overhangs come out clean. Dedicated support filament ranks first, then the
-PETG-under-PLA (or PLA-under-PETG) trick. Pure functions over catalog items, shared by the UI
-payload and `GET /api/filaments/plan`.
+The main nozzle (left, direct drive) prints the part. The second nozzle (right, Bowden) has two equally
+normal uses, so both are always offered and neither is assumed:
+
+- **second color**: the same material in another color, for text and details.
+- **support interface**: a material that doesn't bond to the part, so it can touch it with no air gap
+  and flat overhangs come out clean. Dedicated support filament, or the PETG-under-PLA trick.
+
+Each AMS feeds one nozzle only, so a spool counts as ready only in a unit that feeds the nozzle it is
+meant for. Pure functions over catalog items, shared by the UI payload and `GET /api/filaments/plan`.
 """
 
 from __future__ import annotations
@@ -13,10 +17,14 @@ import colorsys
 import re
 from typing import Any
 
+# Catalog id -> every slot that filament is in right now: `{"slot": "A3", "nozzle": "main"}`. The nozzle
+# is "main", "second", or "" when the printer doesn't say.
+Loaded = dict[str, list[dict[str, str]]]
+
 PRINTER = {
     "name": "Bambu Lab X2D",
-    "main_nozzle": "prints the part (direct drive, any material)",
-    "aux_nozzle": "prints the support interface (Bowden feed, no TPU)",
+    "main_nozzle": "left, prints the part (direct drive, any material)",
+    "second_nozzle": "right, prints a second color or the support interface (Bowden feed, no TPU)",
     "dual_nozzle_volume_mm": [235.5, 256, 256],
     "single_nozzle_volume_mm": [256, 256, 260],
 }
@@ -30,10 +38,14 @@ INTERFACE_SETTINGS = {
 
 MAX_OPTIONS = 6
 
+# Colors closer than this (see `color_distance`) are too alike to work as a second color.
+MIN_COLOR_CONTRAST = 0.08
+
 _SUPPORT_TARGETS = {"PLA", "PETG", "ABS", "ASA", "PA", "PET", "PC"}
 
 _FAMILIES = ("PLA", "PETG", "PCTG", "PET", "ABS", "ASA", "TPU", "PVA", "HIPS", "PC", "PAHT", "PA")
 _FILLED_RE = re.compile(r"\b(cf|gf|carbon|glass|wood|metal|glow|marble|sparkle|galaxy)\b")
+_FIBER_RE = re.compile(r"\b(cf|gf|carbon|glass)\b")
 _PLAIN_SUBTYPES = {"", "basic", "matte", "hf", "lite", "tough", "tough+", "translucent"}
 
 # Fallback interface material per part family, with the caveat worth knowing before using it.
@@ -132,14 +144,29 @@ def label(item: dict[str, Any]) -> str:
     return " ".join(p for p in parts if p)
 
 
-def interface_options(
-    part: dict[str, Any], items: list[dict[str, Any]], loaded: dict[str, str] | None = None
-) -> list[dict[str, Any]]:
-    """In-stock filaments to load in the aux nozzle as support interface for `part`, best first.
+def _slot_for(item: dict[str, Any], nozzle: str, loaded: Loaded | None) -> dict[str, Any]:
+    """Where `item` is loaded, preferring a slot that feeds `nozzle`. `ready` is true only for those."""
+    slots = (loaded or {}).get(item["id"]) or []
+    best = next((s for s in slots if s["nozzle"] == nozzle), slots[0] if slots else {"slot": "", "nozzle": ""})
+    return {"loaded_in": best["slot"], "loaded_nozzle": best["nozzle"], "ready": best["nozzle"] == nozzle}
 
-    `loaded` maps catalog ids to the slot they are in right now (from the live printer, if connected).
+
+def _odd_finish(item: dict[str, Any]) -> int:
+    return 0 if str(item.get("subtype") or "").lower() in _PLAIN_SUBTYPES else 1
+
+
+def _option(item: dict[str, Any], kind: str, why: str, dist: float, loaded: Loaded | None) -> dict[str, Any]:
+    option = {"id": item["id"], "label": label(item), "kind": kind, "why": why, "color_distance": dist}
+    return {**option, **_slot_for(item, "second", loaded)}
+
+
+def interface_options(
+    part: dict[str, Any], items: list[dict[str, Any]], loaded: Loaded | None = None
+) -> list[dict[str, Any]]:
+    """In-stock filaments for the second nozzle as support interface under `part`, best first.
+
+    What already feeds the second nozzle comes first, then dedicated support filament.
     """
-    loaded = loaded or {}
     if is_support(part):
         return []
     fam = family(part)
@@ -157,11 +184,35 @@ def interface_options(
             kind, why, tier = "fallback", fallback_why, 1
         else:
             continue
-        odd_finish = 0 if str(item.get("subtype") or "").lower() in _PLAIN_SUBTYPES else 1
-        slot = loaded.get(item["id"], "")
-        option = {"id": item["id"], "label": label(item), "kind": kind, "why": why, "color_distance": dist}
-        option["loaded_in"] = slot
-        ranked.append(((tier, 0 if slot else 1, odd_finish, dist, -item["spools"]), option))
+        option = _option(item, kind, why, dist, loaded)
+        ranked.append(((not option["ready"], tier, _odd_finish(item), dist, -item["spools"]), option))
+    ranked.sort(key=lambda r: r[0])
+    return [opt for _, opt in ranked[:MAX_OPTIONS]]
+
+
+def color_options(
+    part: dict[str, Any], items: list[dict[str, Any]], loaded: Loaded | None = None
+) -> list[dict[str, Any]]:
+    """In-stock filaments for the second nozzle as a second color on `part`, best first.
+
+    Same base material so the colors fuse; what already feeds the second nozzle comes first, then plain
+    finishes, then the strongest contrast. TPU and fiber-filled filament don't suit the Bowden feed.
+    """
+    fam = family(part)
+    if is_support(part) or fam == "TPU":
+        return []
+    ranked: list[tuple[tuple[float, ...], dict[str, Any]]] = []
+    for item in items:
+        if item.get("id") == part.get("id") or not in_stock(item) or is_support(item):
+            continue
+        if family(item) != fam or _FIBER_RE.search(_text(item)):
+            continue
+        # Clear has no color of its own to compare, so it is neither a strong contrast nor a match.
+        dist = 0.5 if is_clear(item) != is_clear(part) else color_distance(part, item)
+        if dist < MIN_COLOR_CONTRAST:
+            continue
+        option = _option(item, "color", f"Same material ({fam}), so the two colors fuse.", dist, loaded)
+        ranked.append(((not option["ready"], _odd_finish(item), -dist, -item["spools"]), option))
     ranked.sort(key=lambda r: r[0])
     return [opt for _, opt in ranked[:MAX_OPTIONS]]
 
@@ -175,52 +226,66 @@ def color_order(items: list[dict[str, Any]]) -> list[str]:
     return [i["id"] for i in sorted(_usable(items), key=color_sort_key)]
 
 
-def pairings(items: list[dict[str, Any]], loaded: dict[str, str] | None = None) -> dict[str, list[dict[str, Any]]]:
-    """Interface options for every in-stock part filament, keyed by catalog id."""
+def pairings(items: list[dict[str, Any]], loaded: Loaded | None = None) -> dict[str, dict[str, list[dict[str, Any]]]]:
+    """Second-nozzle options (`color` and `support`) for every in-stock part filament, keyed by catalog id."""
     items = _usable(items)
-    return {i["id"]: interface_options(i, items, loaded) for i in items if in_stock(i) and not is_support(i)}
+    return {
+        i["id"]: {"color": color_options(i, items, loaded), "support": interface_options(i, items, loaded)}
+        for i in items
+        if in_stock(i) and not is_support(i)
+    }
 
 
-def _brief(item: dict[str, Any], loaded: dict[str, str]) -> dict[str, Any]:
+def _brief(item: dict[str, Any], loaded: Loaded | None) -> dict[str, Any]:
     keys = ("id", "brand", "material", "subtype", "color_name", "color_hex", "extra_colors", "spools", "location")
-    return {"label": label(item), **{k: item.get(k) for k in keys}, "loaded_in": loaded.get(item["id"], "")}
+    return {"label": label(item), **{k: item.get(k) for k in keys}, **_slot_for(item, "main", loaded)}
 
 
 def _pick_test_run(
-    parts: list[dict[str, Any]], pairs: dict[str, list[dict[str, Any]]], loaded: dict[str, str]
+    parts: list[dict[str, Any]], pairs: dict[str, dict[str, list[dict[str, Any]]]], loaded: Loaded | None
 ) -> dict[str, Any] | None:
-    """Cheapest-to-burn combo: easy material, already loaded, plain finish, most spools, and a match."""
+    """Cheapest-to-burn combo: ready on both nozzles, easy material, plain finish, most spools."""
     if not parts:
         return None
 
     def rank(i: dict[str, Any]) -> tuple[Any, ...]:
-        fam = family(i)
+        in_main = _slot_for(i, "main", loaded)["ready"]
+        support = pairs[i["id"]]["support"]
         return (
-            {"PLA": 0, "PETG": 1}.get(fam, 2),
+            0 if in_main and any(opts[0]["ready"] for opts in pairs[i["id"]].values() if opts) else 1,
+            {"PLA": 0, "PETG": 1}.get(family(i), 2),
             1 if _FILLED_RE.search(_text(i)) else 0,
-            0 if i["id"] in loaded else 1,
-            0 if str(i.get("subtype") or "").lower() in _PLAIN_SUBTYPES else 1,
-            0 if pairs.get(i["id"]) else 1,
+            0 if in_main else 1,
+            _odd_finish(i),
+            0 if support else 1,
             -i["spools"],
-            pairs[i["id"]][0]["color_distance"] if pairs.get(i["id"]) else 1,
+            support[0]["color_distance"] if support else 1,
             label(i).lower(),
         )
 
     part = min(parts, key=rank)
-    options = pairs.get(part["id"]) or []
-    support = options[0] if options else None
+    brief = _brief(part, loaded)
+    color = next(iter(pairs[part["id"]]["color"]), None)
+    support = next(iter(pairs[part["id"]]["support"]), None)
     why = [f"{part['spools']} spool{'s' if part['spools'] != 1 else ''} of {part['material']} in stock"]
     why.append(support["why"] if support else "No matching support interface in stock, so print it support-free")
-    ready_now = part["id"] in loaded and bool(support and support["loaded_in"])
-    if ready_now:
-        why.insert(0, f"Both are loaded now ({loaded[part['id']]} and {support['loaded_in']})")
-    return {"part": _brief(part, loaded), "support_interface": support, "ready_now": ready_now, "why": why}
+    uses = (("second color", color), ("support interface", support))
+    ready_for = [use for use, option in uses if brief["ready"] and option and option["ready"]]
+    if ready_for:
+        why.insert(0, f"Loaded on both nozzles now, for {' or '.join(ready_for)}")
+    return {
+        "part": brief,
+        "second_color": color,
+        "support_interface": support,
+        "ready_now": bool(ready_for),
+        "ready_for": ready_for,
+        "why": why,
+    }
 
 
-def plan(items: list[dict[str, Any]], material: str = "", loaded: dict[str, str] | None = None) -> dict[str, Any]:
+def plan(items: list[dict[str, Any]], material: str = "", loaded: Loaded | None = None) -> dict[str, Any]:
     """What can be printed right now, for design-time decisions (material, color, support strategy)."""
     items = _usable(items)
-    loaded = loaded or {}
     pairs = pairings(items, loaded)
     parts = [i for i in items if i["id"] in pairs]
     if material:
@@ -233,7 +298,7 @@ def plan(items: list[dict[str, Any]], material: str = "", loaded: dict[str, str]
 
     materials = []
     for name, members in sorted(groups.items(), key=lambda kv: (-sum(i["spools"] for i in kv[1]), kv[0])):
-        kinds = {pairs[i["id"]][0]["kind"] for i in members if pairs[i["id"]]}
+        kinds = {o["kind"] for i in members for o in pairs[i["id"]]["support"]}
         support = "dedicated" if "dedicated" in kinds else "fallback" if kinds else "none"
         materials.append(
             {
@@ -241,7 +306,12 @@ def plan(items: list[dict[str, Any]], material: str = "", loaded: dict[str, str]
                 "spools": sum(i["spools"] for i in members),
                 "support_interface": support,
                 "filaments": [
-                    {**_brief(i, loaded), "support_options": pairs[i["id"]]} for i in sorted(members, key=color_sort_key)
+                    {
+                        **_brief(i, loaded),
+                        "color_options": pairs[i["id"]]["color"],
+                        "support_options": pairs[i["id"]]["support"],
+                    }
+                    for i in sorted(members, key=color_sort_key)
                 ],
             }
         )
@@ -252,10 +322,12 @@ def plan(items: list[dict[str, Any]], material: str = "", loaded: dict[str, str]
     else:
         have = ", ".join(f"{m['material']} ({len(m['filaments'])})" for m in materials)
         summary = f"In stock: {have}. Test run: {test_run['part']['label']}"
-        si = test_run["support_interface"]
-        summary += f" with {si['label']} as support interface." if si else ", without a support interface."
+        uses = {"second color": test_run["second_color"], "support interface": test_run["support_interface"]}
+        choices = " or ".join(f"{option['label']} as {use}" for use, option in uses.items() if option)
+        summary += f"; second nozzle: {choices}." if choices else ", on the main nozzle only."
         if test_run["ready_now"]:
-            summary += f" Both are loaded now ({test_run['part']['loaded_in']} and {si['loaded_in']})."
+            slots = " or ".join(f"{uses[use]['loaded_in']} ({use})" for use in test_run["ready_for"])
+            summary += f" Loaded now: {test_run['part']['loaded_in']} (main nozzle) and {slots}."
     return {
         "summary": summary,
         "test_run": test_run,
