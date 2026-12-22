@@ -10,6 +10,7 @@ const $logDialog = document.getElementById('log-dialog');
 
 const state = {
   catalog: null,
+  previews: [],
   info: null,
   status: null,
   printer: null,
@@ -17,6 +18,7 @@ const state = {
   viewer: null,
   catalogStamp: '',
 };
+let routeSeq = 0;
 
 // ---- helpers ------------------------------------------------------------------
 
@@ -54,7 +56,122 @@ async function api(path, opts) {
 
 const modelsByName = () => new Map((state.catalog?.models || []).map((m) => [m.name, m]));
 const bundleUrl = (m, file) => `/bundle/${m.base}${encodeURIComponent(file)}`;
-const github = (path) => `${state.catalog.github}/blob/${state.catalog.commit || 'main'}/${path}`;
+const previewBundleUrl = (p, file) => `${p.bundle_base}${encodeURIComponent(file)}`;
+const github = (path) => `${state.catalog?.github || 'https://github.com/dan-kirberger/3d-printing'}/blob/${state.catalog?.commit || 'main'}/${path}`;
+
+function prLabel(pr) {
+  if (!pr) return '';
+  const raw = String(pr).trim();
+  const num = raw.match(/^#?(\d+)$/);
+  if (num) return `PR #${num[1]}`;
+  if (/^https?:\/\//i.test(raw)) return 'PR';
+  return raw;
+}
+
+function prLinkHtml(pr) {
+  if (!pr) return '';
+  const raw = String(pr).trim();
+  const num = raw.match(/^#?(\d+)$/);
+  if (num) {
+    const repo = state.catalog?.github || 'https://github.com/dan-kirberger/3d-printing';
+    return `<a href="${esc(repo)}/pull/${num[1]}" target="_blank" rel="noopener">PR #${num[1]}</a>`;
+  }
+  if (/^https?:\/\//i.test(raw)) {
+    return `<a href="${esc(raw)}" target="_blank" rel="noopener">PR</a>`;
+  }
+  return `<span>${esc(raw)}</span>`;
+}
+
+function normKey(s) {
+  return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+function previewMatchesProject(draft, proj) {
+  if (!draft || !proj) return false;
+  const dp = normKey(draft.project);
+  if (dp && (dp === normKey(proj.id) || dp === normKey(proj.title))) return true;
+  const modelName = draft.meta?.name;
+  return Boolean(modelName && Array.isArray(proj.models) && proj.models.includes(modelName));
+}
+
+function draftTile(p, big = false) {
+  const m = p.meta || {};
+  const img = m.files?.thumb
+    ? `<img loading="lazy" src="${previewBundleUrl(p, m.files.thumb)}" alt="">`
+    : `<div class="noimg">${esc(m.status || 'DRAFT')}</div>`;
+  const dims = m.metrics ? `${fmt(m.metrics.extents_mm.x, 0)}×${fmt(m.metrics.extents_mm.y, 0)}×${fmt(m.metrics.extents_mm.z, 0)} mm` : '';
+  const metaParts = [p.branch || '', p.updated_at ? ago(p.updated_at) : '', big ? dims : '', grams(m)].filter(Boolean);
+  return `<a class="tile is-draft" href="#/preview/${encodeURIComponent(p.slug)}" title="${esc(p.notes || m.summary || p.title || p.slug)}">
+    <span class="draft-tag">DRAFT</span>
+    ${m.status ? `<span class="st ${esc(m.status)}" title="${esc(m.status)}"></span>` : ''}
+    ${img}
+    <span class="name">${esc(p.title || pretty(p.slug))}</span>
+    <span class="meta">${esc(metaParts.join(' · '))}</span>
+  </a>`;
+}
+
+function draftsSectionHtml(list) {
+  if (!list?.length) return '';
+  const cards = list.map((p) => {
+    const m = p.meta || {};
+    const img = m.files?.thumb
+      ? `<img loading="lazy" src="${previewBundleUrl(p, m.files.thumb)}" alt="">`
+      : `<div class="noimg">${esc(m.status || 'DRAFT')}</div>`;
+    const dims = m.metrics ? `${fmt(m.metrics.extents_mm.x, 0)}×${fmt(m.metrics.extents_mm.y, 0)}×${fmt(m.metrics.extents_mm.z, 0)} mm` : '';
+    const chips = [
+      p.branch ? `<code class="draft-chip">${esc(p.branch)}</code>` : '',
+      p.pr ? `<span class="draft-chip">${esc(prLabel(p.pr))}</span>` : '',
+      p.project ? `<span class="draft-chip">${esc(p.project)}</span>` : '',
+    ].filter(Boolean).join('');
+    const subParts = [p.updated_at ? ago(p.updated_at) : '', dims, grams(m)].filter(Boolean);
+    return `<article class="draft-card" data-draft-slug="${esc(p.slug)}">
+      <a class="draft-card-link" href="#/preview/${encodeURIComponent(p.slug)}">
+        <div class="draft-thumb">
+          ${m.status ? `<span class="st ${esc(m.status)}" title="${esc(m.status)}"></span>` : ''}
+          ${img}
+        </div>
+        <div class="draft-body">
+          <div class="draft-head">
+            <span class="pill draft">DRAFT</span>
+            <h3>${esc(p.title || pretty(p.slug))}</h3>
+          </div>
+          ${chips ? `<div class="draft-meta-row">${chips}</div>` : ''}
+          ${subParts.length ? `<div class="draft-sub">${esc(subParts.join(' · '))}</div>` : ''}
+          ${p.notes ? `<p class="draft-notes">${esc(p.notes)}</p>` : ''}
+        </div>
+      </a>
+      <div class="draft-card-foot">
+        <a class="draft-open" href="#/preview/${encodeURIComponent(p.slug)}">Open 3D</a>
+        <span class="spacer"></span>
+        <button type="button" class="ghost danger draft-del" data-del-preview="${esc(p.slug)}" title="Delete draft preview">Delete</button>
+      </div>
+    </article>`;
+  }).join('');
+  return `<section class="drafts-section" id="draft-previews">
+    <h2>Draft Previews <span class="small">${list.length}</span></h2>
+    <div class="draft-grid">${cards}</div>
+  </section>`;
+}
+
+function wireDraftDeletes(root, onDeleted) {
+  root.querySelectorAll('[data-del-preview]').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const slug = btn.dataset.delPreview;
+      if (!slug) return;
+      btn.disabled = true;
+      try {
+        await api(`/api/previews/${encodeURIComponent(slug)}`, { method: 'DELETE' });
+        state.previews = state.previews.filter((p) => p.slug !== slug);
+        if (onDeleted) onDeleted();
+      } catch (err) {
+        btn.disabled = false;
+        alert(`Couldn't delete draft: ${err.message}`);
+      }
+    });
+  });
+}
 
 function grams(m) {
   return m.metrics ? `~${fmt(m.metrics.est_pla_grams_typical, 0)} g` : '';
@@ -89,33 +206,39 @@ function disposeViewer() {
 
 // ---- views --------------------------------------------------------------------
 
-function viewProjects() {
+async function viewProjects(seq) {
+  await loadPreviews();
+  if (seq !== routeSeq) return;
   const cat = state.catalog;
-  if (!cat?.models?.length) return emptyCatalog();
+  const drafts = state.previews || [];
+  if (!cat?.models?.length && !drafts.length) return emptyCatalog();
   const models = modelsByName();
   const used = new Set();
   const groups = { in_progress: [], planned: [], done: [] };
-  for (const p of cat.projects) {
+  for (const p of (cat?.projects || [])) {
     p.models.forEach((s) => used.add(s));
     (groups[p.status] || groups.planned).push(p);
   }
-  const loose = cat.models.filter((m) => !used.has(m.name));
+  const loose = (cat?.models || []).filter((m) => !used.has(m.name));
 
   const card = (p) => {
     const ms = p.models.map((s) => models.get(s)).filter(Boolean);
+    const matchingDrafts = drafts.filter((d) => previewMatchesProject(d, p));
     const docs = [...p.docs, ...Object.entries(cat.project_docs || {})
       .filter(([stem]) => p.models.some((s) => s.startsWith(stem)) || slugMatch(p, stem))
       .map(([, path]) => path)];
     const links = [...new Set(docs)].map((d) => `<a href="${github(d)}" target="_blank" rel="noopener">${esc(d.replace(/^docs\//, ''))}</a>`).join('');
+    const tilesHtml = [...matchingDrafts.map((d) => draftTile(d)), ...ms.map((m) => tile(m))].join('');
     return `<article class="project">
-      <div class="project-head"><h3>${esc(p.title)}</h3><span class="pill ${p.status}">${STATUS_LABEL[p.status]}</span></div>
+      <div class="project-head"><h3>${esc(p.title)}</h3>${matchingDrafts.length ? '<span class="pill draft">DRAFT</span>' : ''}<span class="pill ${p.status}">${STATUS_LABEL[p.status]}</span></div>
       ${p.next_step ? `<p class="next">${esc(p.next_step)}</p>` : ''}
       ${links ? `<div class="links">${links}</div>` : ''}
-      ${ms.length ? `<div class="tiles">${ms.map((m) => tile(m)).join('')}</div>` : '<p class="small">No models yet.</p>'}
+      ${tilesHtml ? `<div class="tiles">${tilesHtml}</div>` : '<p class="small">No models yet.</p>'}
     </article>`;
   };
 
-  let html = `<h1>Projects</h1><p class="sub">From MODELS.md at <code>${esc((cat.commit || '').slice(0, 7))}</code> · ${cat.models.length} models</p>`;
+  let html = `<h1>Projects</h1><p class="sub">From MODELS.md at <code>${esc((cat?.commit || '').slice(0, 7))}</code> · ${(cat?.models || []).length} models${drafts.length ? ` · ${drafts.length} draft${drafts.length === 1 ? '' : 's'}` : ''}</p>`;
+  html += draftsSectionHtml(drafts);
   for (const key of ['in_progress', 'planned', 'done']) {
     if (!groups[key].length) continue;
     html += `<h2>${STATUS_LABEL[key]}</h2><div class="projects">${groups[key].map(card).join('')}</div>`;
@@ -124,27 +247,33 @@ function viewProjects() {
     html += `<h2>Not in MODELS.md</h2><div class="tiles big">${loose.map((m) => tile(m, true)).join('')}</div>`;
   }
   $view.innerHTML = html;
+  wireDraftDeletes($view, () => viewProjects(routeSeq));
 }
 
 function slugMatch(p, docStem) {
   return p.title.toLowerCase().replace(/[^a-z0-9]+/g, '_').startsWith(docStem.toLowerCase());
 }
 
-function viewModels(params) {
+async function viewModels(params, seq) {
+  await loadPreviews();
+  if (seq !== routeSeq) return;
   const cat = state.catalog;
-  if (!cat?.models?.length) return emptyCatalog();
+  const drafts = state.previews || [];
+  if (!cat?.models?.length && !drafts.length) return emptyCatalog();
   const q = params.get('q') || '';
   const f = params.get('f') || 'all';
-  $view.innerHTML = `<h1>Models</h1><p class="sub">Every script in <code>models/</code>, built at <code>${esc((cat.commit || '').slice(0, 7))}</code>.</p>
+  $view.innerHTML = `<h1>Models</h1><p class="sub">Every script in <code>models/</code>, built at <code>${esc((cat?.commit || '').slice(0, 7))}</code>.</p>
+    <div id="models-drafts">${draftsSectionHtml(drafts)}</div>
     <div class="toolbar">
       <input type="search" id="q" placeholder="Search models…" value="${esc(q)}">
       <div class="seg" id="f">${['all', 'PASS', 'WARN', 'FAIL', 'assemblies'].map((k) => `<button data-f="${k}" class="${k === f ? 'on' : ''}">${k === 'all' ? 'All' : k === 'assemblies' ? 'Assemblies' : k}</button>`).join('')}</div>
     </div>
     <div class="tiles big" id="grid"></div>`;
+  wireDraftDeletes(document.getElementById('models-drafts'), () => viewModels(params, routeSeq));
   const draw = () => {
     const qq = document.getElementById('q').value.toLowerCase();
     const ff = document.querySelector('#f .on').dataset.f;
-    const list = cat.models.filter((m) => {
+    const list = (cat?.models || []).filter((m) => {
       if (qq && !(`${m.name} ${m.summary}`.toLowerCase().includes(qq))) return false;
       if (ff === 'assemblies') return m.is_assembly;
       if (ff === 'FAIL') return m.status === 'FAIL' || m.status === 'ERROR';
@@ -446,34 +575,34 @@ function wireAssembly(v, root, asm) {
   });
 }
 
-async function viewModel(name) {
-  const m = modelsByName().get(name);
-  if (!m) { $view.innerHTML = `<div class="empty">No model called <code>${esc(name)}</code>.</div>`; return; }
+async function mountModelViewer(m, opts) {
   $view.classList.add('full');
-  const projects = (state.catalog.projects || []).filter((p) => p.models.includes(name));
-  const lc = m.last_change;
   const files = m.files || {};
-  const dl = (kind, label, primary) => files[kind] ? `<a class="${primary ? 'primary' : ''}" href="${bundleUrl(m, files[kind])}" download>${label}</a>` : '';
+  const fileUrl = opts.fileUrl;
+  const dl = (kind, label, primary) => files[kind] ? `<a class="${primary ? 'primary' : ''}" href="${fileUrl(files[kind])}" download>${label}</a>` : '';
+  const hasDownloads = Boolean(files.step || files['3mf'] || files.stl || files.glb);
   $view.innerHTML = `<div class="model-page">
     <div class="viewer" id="viewer">${hudHtml(Boolean(files.assembly))}</div>
     <aside class="side">
       <div>
-        <div class="crumbs">${projects.map((p) => `<a href="#/">${esc(p.title)}</a>`).join(' · ') || '<a href="#/models">Models</a>'}</div>
-        <h1>${esc(pretty(m.name))}</h1>
-        <div class="small"><a href="${github(m.path)}" target="_blank" rel="noopener">${esc(m.path)}</a>${lc ? ` · changed ${esc(ago(lc.date))}` : ''}</div>
+        <div class="crumbs">${opts.crumbsHtml}</div>
+        ${opts.titleHtml}
+        ${opts.subHtml || ''}
       </div>
+      ${opts.extraTopHtml || ''}
       ${m.summary ? `<p>${esc(m.summary)}</p>` : ''}
-      <section><h4>Checks <span class="pill">${esc(m.status)}</span></h4>${checksHtml(m)}
+      <section><h4>Checks <span class="pill">${esc(m.status || 'DRAFT')}</span></h4>${checksHtml(m)}
         ${m.traceback ? `<details class="trace"><summary class="small">Traceback</summary><pre>${esc(m.traceback)}</pre></details>` : ''}</section>
       ${m.metrics ? `<section><h4>Print</h4>${statsHtml(m)}</section>` : ''}
       ${m.parts?.length ? `<section><h4>View</h4>${controlsHtml(m.parts.length)}</section>` : ''}
       ${m.parts?.length > 1 ? `<section><h4>Parts (${m.parts.length})</h4>${layersHtml(m.parts)}${partsHtml(m.parts)}</section>` : ''}
       ${simulationHtml(m.simulation)}
-      ${files.step ? `<section><h4>Download</h4><div class="downloads">${dl('step', 'STEP', true)}${dl('3mf', '3MF')}${dl('stl', 'STL')}${dl('glb', 'GLB')}</div>
-        <p class="small" style="margin-top:8px">STEP drags straight into Bambu Studio.</p></section>` : ''}
-      ${lc ? `<section><h4>Last change</h4><p class="small">${esc(lc.subject)}<br><code>${esc(lc.commit.slice(0, 7))}</code> · ${esc(new Date(lc.date).toLocaleString())}</p></section>` : ''}
+      ${hasDownloads ? `<section><h4>Download</h4><div class="downloads">${dl('step', 'STEP', true)}${dl('3mf', '3MF')}${dl('stl', 'STL')}${dl('glb', 'GLB')}</div>
+        ${files.step ? '<p class="small" style="margin-top:8px">STEP drags straight into Bambu Studio.</p>' : ''}</section>` : ''}
+      ${opts.extraBottomHtml || ''}
     </aside>
   </div>`;
+  if (opts.afterRender) opts.afterRender($view);
   if (!files.glb) { document.getElementById('loading').textContent = 'This model failed to build.'; return; }
   const root = $view.querySelector('.model-page');
   const v = new Viewer(document.getElementById('viewer'));
@@ -482,9 +611,10 @@ async function viewModel(name) {
   wireViewer(v, root);
   try {
     const [asm] = await Promise.all([
-      files.assembly ? api(bundleUrl(m, files.assembly)).catch(() => null) : Promise.resolve(null),
-      v.loadBundle(bundleUrl(m, files.glb), m),
+      files.assembly ? api(fileUrl(files.assembly)).catch(() => null) : Promise.resolve(null),
+      v.loadBundle(fileUrl(files.glb), m),
     ]);
+    if (state.viewer !== v) return;
     v.parts.forEach((p, i) => { p.info = m.parts[i]?.info || ''; });
     document.getElementById('loading')?.remove();
     if (v.hasElectronics()) { // the point of the electronics layer is seeing inside
@@ -493,8 +623,71 @@ async function viewModel(name) {
     }
     if (asm) wireAssembly(v, root, asm);
   } catch (err) {
+    if (state.viewer !== v) return;
     document.getElementById('loading').textContent = `Couldn't load the model: ${err.message}`;
   }
+}
+
+async function viewModel(name) {
+  const m = modelsByName().get(name);
+  if (!m) { $view.innerHTML = `<div class="empty">No model called <code>${esc(name)}</code>.</div>`; return; }
+  const projects = (state.catalog?.projects || []).filter((p) => p.models.includes(name));
+  const lc = m.last_change;
+  return mountModelViewer(m, {
+    fileUrl: (file) => bundleUrl(m, file),
+    crumbsHtml: projects.map((p) => `<a href="#/">${esc(p.title)}</a>`).join(' · ') || '<a href="#/models">Models</a>',
+    titleHtml: `<h1>${esc(pretty(m.name))}</h1>`,
+    subHtml: `<div class="small"><a href="${github(m.path)}" target="_blank" rel="noopener">${esc(m.path)}</a>${lc ? ` · changed ${esc(ago(lc.date))}` : ''}</div>`,
+    extraBottomHtml: lc ? `<section><h4>Last change</h4><p class="small">${esc(lc.subject)}<br><code>${esc(lc.commit.slice(0, 7))}</code> · ${esc(new Date(lc.date).toLocaleString())}</p></section>` : '',
+  });
+}
+
+async function viewPreview(slug, seq) {
+  let p;
+  try {
+    p = await api(`/api/previews/${encodeURIComponent(slug)}`);
+  } catch (err) {
+    if (seq !== routeSeq) return;
+    $view.innerHTML = `<div class="empty">No draft preview called <code>${esc(slug)}</code> (${esc(err.message)}). <a href="#/">Back to Projects</a></div>`;
+    return;
+  }
+  if (seq !== routeSeq) return;
+  const m = p.meta || {};
+  const metaBits = [
+    p.branch ? `<code>${esc(p.branch)}</code>` : '',
+    prLinkHtml(p.pr),
+    p.created_by ? `by ${esc(p.created_by)}` : '',
+    p.updated_at ? `updated ${esc(ago(p.updated_at))}` : '',
+  ].filter(Boolean);
+  return mountModelViewer(m, {
+    fileUrl: (file) => previewBundleUrl(p, file),
+    crumbsHtml: `<a href="#/">Draft previews</a>${p.project ? ` · <span>${esc(p.project)}</span>` : ''}`,
+    titleHtml: `<div class="preview-title-row"><h1>${esc(p.title || pretty(p.slug))}</h1><span class="pill draft">DRAFT</span></div>`,
+    subHtml: metaBits.length ? `<div class="small preview-meta-line">${metaBits.join(' · ')}</div>` : '',
+    extraTopHtml: `<div class="preview-banner">
+      ${p.notes ? `<p class="preview-notes">${esc(p.notes)}</p>` : '<p class="small">Unmerged draft preview uploaded directly to Studio.</p>'}
+      <div class="preview-banner-foot">
+        <span class="small">${p.expires_at ? `Expires ${esc(new Date(p.expires_at).toLocaleString())}` : 'No expiry'}${p.size_bytes ? ` · ${esc(bytes(p.size_bytes))}` : ''}</span>
+        <button type="button" class="ghost danger" id="preview-delete">Delete draft</button>
+      </div>
+    </div>`,
+    afterRender: (root) => {
+      const del = root.querySelector('#preview-delete');
+      if (del) {
+        del.addEventListener('click', async () => {
+          del.disabled = true;
+          try {
+            await api(`/api/previews/${encodeURIComponent(p.slug)}`, { method: 'DELETE' });
+            state.previews = state.previews.filter((item) => item.slug !== p.slug);
+            location.hash = '#/';
+          } catch (err) {
+            del.disabled = false;
+            alert(`Couldn't delete draft: ${err.message}`);
+          }
+        });
+      }
+    },
+  });
 }
 
 // ---- library ------------------------------------------------------------------
@@ -644,6 +837,15 @@ async function loadCatalog(rerender) {
   if (rerender && changed) route();
 }
 
+async function loadPreviews() {
+  try {
+    const res = await api('/api/previews');
+    state.previews = Array.isArray(res?.previews) ? res.previews : [];
+  } catch {
+    state.previews = [];
+  }
+}
+
 async function refreshLog() {
   const r = await fetch('/api/log');
   const pre = document.getElementById('log-text');
@@ -716,6 +918,7 @@ function connectPrinterEvents() {
 // ---- router ----------------------------------------------------------------------
 
 function route() {
+  const seq = ++routeSeq;
   disposeViewer();
   state.printerView = null;
   $view.classList.remove('full');
@@ -724,7 +927,7 @@ function route() {
   const [pathPart, query] = hash.split('?');
   const params = new URLSearchParams(query || '');
   const segs = pathPart.split('/').filter(Boolean).map(decodeURIComponent);
-  const nav = segs[0] === 'models' || segs[0] === 'm'
+  const nav = segs[0] === 'models' || segs[0] === 'm' || segs[0] === 'preview'
     ? 'models'
     : segs[0] === 'filaments'
       ? 'filaments'
@@ -735,8 +938,9 @@ function route() {
           : 'projects';
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === nav));
   window.scrollTo(0, 0);
+  if (segs[0] === 'preview' && segs[1]) return viewPreview(segs[1], seq);
   if (segs[0] === 'm' && segs[1]) return viewModel(segs[1]);
-  if (segs[0] === 'models') return viewModels(params);
+  if (segs[0] === 'models') return viewModels(params, seq);
   if (segs[0] === 'filaments') {
     state.printerView = renderFilaments($view, params, () => state.printer);
     return;
@@ -752,14 +956,14 @@ function route() {
   }
   if (segs[0] === 'library') return viewLibrary(segs.slice(1).join('/'));
   if (segs[0] === 'file') return viewFile(segs.slice(1).join('/'));
-  return viewProjects();
+  return viewProjects(seq);
 }
 
 window.addEventListener('hashchange', route);
 
 (async () => {
   try {
-    [state.info] = await Promise.all([api('/api/info'), loadCatalog(false)]);
+    [state.info] = await Promise.all([api('/api/info'), loadCatalog(false), loadPreviews()]);
   } catch (err) {
     $view.innerHTML = `<div class="empty">Can't reach the studio server: ${esc(err.message)}</div>`;
     return;

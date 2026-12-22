@@ -37,6 +37,10 @@ class Settings:
         return self.data / "out"
 
     @property
+    def previews(self) -> Path:
+        return self.data / "previews"
+
+    @property
     def log(self) -> Path:
         return self.data / "build.log"
 

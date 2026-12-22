@@ -4,6 +4,7 @@ A web app for this repo. It builds every `models/*.py` and lets you browse them 
 
 - **Projects**: the projects in `MODELS.md`, grouped by status, with each model's thumbnail and its *Next step* line.
 - **Models**: every script, searchable, with PASS/WARN/FAIL from the same checks as `tools/validate_models.py`.
+- **Draft Previews**: upload unmerged local models or assemblies directly from a workstation via `tools/studio_preview.py` (or `POST /api/previews/<slug>`). Active drafts appear in a **Draft Previews** section on Projects and Models (plus a `DRAFT` badge on matching project cards) with branch/PR/timestamp metadata and one-click delete, and open at `#/preview/<slug>` in the full 3D viewer (including Electronics/Cables layers, Simulation panel, assembly playback scrubber, and BVH drag-to-fit) with automatic TTL expiry.
 - **Model page**: orbit the model on an X2D 256 mm plate grid. You can toggle parts, solo one, explode assemblies, cut the model at a height, and switch on X-ray. It shows size, grams, X2D fit, bed contact and overhangs, and has STEP / 3MF / STL / GLB downloads.
 - **Electronics and cables**: assemblies with an `ASSEMBLY_SPEC` (the LLM Deck today) also show their boards from the vendors' STEP files, plus each cable along the route the simulator found, coloured by its slack check. There are *Printed / Electronics / Cables* layer toggles; X-ray fades just the printed shell. A Simulation panel lists the `simulate_assembly` results, including each cable's length and slack.
 - **Filaments**: lightweight brand/material/subtype/color swatch catalog stored as `filaments.json` on the `studio` share (or `STUDIO_DATA`), with quick spool `−`/`+` steppers, filters, CSV export, and a preview-first CSV importer for BambuMan ("No backend" NFC export), Bambuddy, or spreadsheets (with automatic RFID tag deduplication; re-importing a known tag only fills in missing details such as the Bambu filament code). Swatches hint at the finish (matte, wood, metal, silk, sparkle, marble, CF/GF), and a finish filter narrows the list. The default *Colors* view is a compact color wall grouped by material and finish; picking a swatch shows what to load in the X2D's second nozzle, either as a second color (same material) or as support interface (dedicated support filament first, then PETG for PLA or PLA for PETG). *Details* shows full cards for editing and spool counts. With a live printer, both views mark loaded spools with their AMS slot, a *Loaded* toggle shows only those, and spool changes appear without a reload. A loaded spool that isn't in the catalog still shows up. Out-of-stock filament is hidden by default; finish, brand and stock filters sit behind a *Filters* button.
@@ -55,6 +56,7 @@ uv run python -m studio                         # http://localhost:8790, builds 
 STUDIO_LIBRARY=S:/ uv run python -m studio      # with the mapped studio share as the library
 uv run python tools/studio_export.py            # just the build (all models; cached ones are skipped)
 uv run python tools/studio_export.py llm_deck_body --force
+STUDIO_URL=http://localhost:8790 uv run python tools/studio_preview.py models/desk_cable_clip.py --notes "WIP fit check"
 docker compose -f studio/compose.yaml up -d --build   # the real image
 ```
 
@@ -63,8 +65,10 @@ docker compose -f studio/compose.yaml up -d --build   # the real image
 | File | What it does |
 | --- | --- |
 | `tools/studio_export.py` | builds models into `<out>/models/<stem>/<key>/` (GLB with one node per body, thumbnail, STEP/3MF/STL, `meta.json`) and writes `catalog.json` (models plus `MODELS.md` projects) and `status.json` (progress) |
+| `tools/studio_preview.py` | exports one local model script in a temp dir, zips the bundle, uploads it to `POST /api/previews/<slug>` (`--url` or `STUDIO_URL`), and prints the `#/preview/<slug>` link |
+| `studio/previews.py` | thread-safe atomic draft preview store (`STUDIO_DATA/previews/<slug>/`) with slug/zip-slip/size validation, TTL pruning, CRUD API (`/api/previews`), and `/preview-bundle/<slug>/...` serving |
 | `studio/builder.py` | pulls the managed clone and runs the exporter in a subprocess, one build at a time |
-| `studio/app.py` | FastAPI: `/api/catalog`, `/api/status`, `/api/log`, `POST /api/rebuild`, `/bundle/...`, `/api/filaments` (CRUD + CSV import/export), `/api/filaments/plan` (what's in stock, nozzle pairings and a suggested test-print combo; `?material=PLA` narrows it), `/api/printer` + `/api/printer/events` (SSE) + `POST /api/printer/refresh`, library list/upload/mkdir and `/library/...` downloads |
+| `studio/app.py` | FastAPI: `/api/catalog`, `/api/status`, `/api/log`, `POST /api/rebuild`, `/bundle/...`, `/api/previews` + `/preview-bundle/...`, `/api/filaments` (CRUD + CSV import/export), `/api/filaments/plan` (what's in stock, nozzle pairings and a suggested test-print combo; `?material=PLA` narrows it), `/api/printer` + `/api/printer/events` (SSE) + `POST /api/printer/refresh`, library list/upload/mkdir and `/library/...` downloads |
 | `studio/printer.py` | local read-only Bambu MQTT TLS client (`paho-mqtt`), dual-nozzle (X2D/H2D) & single-nozzle telemetry parser, AMS inventory + filament catalog cross-referencing, and SSE fan-out |
 | `studio/filaments.py` | thread-safe JSON filament catalog (`filaments.json`), BambuMan/Bambuddy CSV importer with RFID deduplication, and CSV exporter |
 | `studio/filament_pairing.py` | X2D dual-nozzle rules: ranks in-stock second colors and support-interface filaments for each part filament and builds the `/plan` payload |
