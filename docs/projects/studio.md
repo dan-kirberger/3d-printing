@@ -6,7 +6,7 @@ A web app on the Unraid server, reached over Tailscale. It builds every model in
 **As of 2026-12-21:** milestone 1 is **deployed on Unraid** from the Unraid template, with image `ghcr.io/dan-kirberger/studio`, which is publicly pullable. It's reachable at `https://studio.<tailnet>.ts.net` through Tailscale Serve, which passes the caller's tailnet identity, and on the LAN at port `8790`. The first build on Unraid built all 42 models with 0 failures in about 70 s. The library is mounted from `/mnt/user/studio`, which is the same share as `S:\` on the Windows PC.
 
 **Next steps, in order**
-1. Setup is finished (key expiry off, permissions and git polling verified on 2026-12-20). Electronics/cable layers (v2), assembly playback + drag-to-fit (v3, #24), the Filaments inventory tab (#42), Live Printer Status & AMS Inventory (v3.3, #46), the filament color wall with nozzle pairings (v3.4, #47), filament finishes (v3.5), nozzle-aware AMS pairings (v3.6, #53), and the compact color wall with loaded spools (v3.7) are implemented locally. Deploying them to Unraid needs the image update (*Check for Updates → apply update*) plus reinstalling the template if you want the new `STUDIO_PRINTER_*` fields pre-populated; the first build after it takes about 4–5 min because every bundle rebuilds and the LLM Deck re-simulates.
+1. Setup is finished (key expiry off, permissions and git polling verified on 2026-12-20). Electronics/cable layers (v2), assembly playback + drag-to-fit (v3, #24), the Filaments inventory tab (#42), Live Printer Status & AMS Inventory (v3.3, #46), the filament color wall with nozzle pairings (v3.4, #47), filament finishes (v3.5), nozzle-aware AMS pairings (v3.6, #53), the compact color wall with loaded spools (v3.7), and Draft Previews for unmerged models (v3.8, #56) are implemented locally. Deploying them to Unraid needs the image update (*Check for Updates → apply update*) plus reinstalling the template if you want the new `STUDIO_PRINTER_*` fields pre-populated; the first build after it takes about 4–5 min because every bundle rebuilds and the LLM Deck re-simulates.
 2. Reinstall the template from the repo if it changes: `wget -O /boot/config/plugins/dockerMan/templates-user/my-studio.xml https://raw.githubusercontent.com/dan-kirberger/3d-printing/main/studio/unraid/studio.xml` in the Unraid terminal.
 3. Milestone 3, print effort scorecard: [#25](https://github.com/dan-kirberger/3d-printing/issues/25).
 4. Milestone 4, workhorse GPU tasks: [#26](https://github.com/dan-kirberger/3d-printing/issues/26).
@@ -22,16 +22,17 @@ All studio follow-ups are GitHub issues labelled `studio`; the issue holds the d
 ## Files and commands
 | What | Where |
 | --- | --- |
-| Exporter | `tools/studio_export.py` |
-| App (FastAPI) | `studio/app.py`, `studio/builder.py`, `studio/printer.py`, `studio/filaments.py`, `studio/filament_pairing.py`, `studio/library.py`, `studio/config.py` |
+| Exporter & preview CLI | `tools/studio_export.py`, `tools/studio_preview.py` |
+| App (FastAPI) | `studio/app.py`, `studio/builder.py`, `studio/previews.py`, `studio/printer.py`, `studio/filaments.py`, `studio/filament_pairing.py`, `studio/library.py`, `studio/config.py` |
 | UI | `studio/web/` (`app.js` views + router, `viewer.js` three.js viewer, `filaments.js` filament inventory, `filament-wall.js` color wall + pair panel, `swatch.js` shared swatch painting, `printer.js` live printer status & AMS) |
 | Image / deploy | `studio/Dockerfile`, `studio/compose.yaml`, `studio/unraid/studio.xml`, `.github/workflows/studio-image.yml` |
-| Tests | `tests/test_studio.py`, `tests/test_filaments.py`, `tests/test_printer.py`, `tests/test_studio_e2e.py` |
+| Tests | `tests/test_studio.py`, `tests/test_previews.py`, `tests/test_filaments.py`, `tests/test_printer.py`, `tests/test_studio_e2e.py` |
 
 ```bash
 uv run python tools/studio_export.py         # expect "Done: N built, M cached, 0 failed"
 uv run python -m studio                      # http://localhost:8790
-uv run pytest tests/test_studio.py -q
+STUDIO_URL=http://localhost:8790 uv run python tools/studio_preview.py models/desk_cable_clip.py
+uv run pytest tests/test_studio.py tests/test_previews.py -q
 uv run pytest tests/test_studio_e2e.py -v    # requires `uv run playwright install chromium`
 docker build -f studio/Dockerfile -t studio:dev .
 ```
@@ -41,6 +42,11 @@ docker build -f studio/Dockerfile -t studio:dev .
 - Is there a URL scheme for "Open in Bambu Studio" from the desktop browser? Unverified, so not in the UI; tracked in #27.
 
 ## History
+### v3.8 — 2026-12-22 — Draft previews upload API, UI, and CLI (#56, checked locally)
+- **Why:** preview unmerged local CAD models and multi-part assemblies in Studio's full 3D viewer (Electronics/Cables layers, Simulation panel, assembly playback scrubber, and BVH drag-to-fit) before committing or merging a PR to `main`.
+- **Changed:** added `studio/previews.py` (`PreviewStore` + FastAPI router mounted in `studio/app.py` with `POST /api/previews/{slug}`, `GET /api/previews`, `GET /api/previews/{slug}`, `DELETE /api/previews/{slug}`, and `/preview-bundle/{slug}/{filename}` with `Cache-Control: no-cache`), enforcing strict slug validation, flat-archive zip-slip/symlink/extension filtering, compressed and uncompressed zip-bomb size limits, automatic TTL pruning (default 7 days), and atomic directory replacement under `STUDIO_DATA/previews/<slug>/`. Updated `studio/web/app.js` and `studio/web/style.css` to render a **Draft Previews** section on both Projects (`#/`) and Models (`#/models`), add a `DRAFT` pill and draft tile inside matching project cards, support one-click deletion, and share the full 3D viewer on `#/preview/<slug>`. Added `tools/studio_preview.py` to export a single model locally via `tools/studio_export.py`, zip its bundle in a temp directory, upload to `STUDIO_URL` / `--url`, and print the direct `#/preview/<slug>` link. Added unit, security, API, and CLI tests in `tests/test_previews.py` plus Playwright browser E2E coverage in `tests/test_studio_e2e.py`.
+- **Result:** `ruff check .`, `tests/test_previews.py`, `tests/test_studio.py`, and `tests/test_studio_e2e.py` all pass locally. Not yet deployed to Unraid.
+
 ### v3.7 — 2026-12-21 — Compact color wall with finishes, and what's loaded (checked locally)
 - **Why:** seeing colors at a glance by material is the useful part of the Filaments tab, but the wall used space badly, finishes were hard to tell apart (matte looked like basic), and the loaded AMS colors were easy to miss.
 - **Changed:** the color wall is now the default view (*Colors*), with small swatches grouped by material and then by labelled finish; the cards are *Details* (`#/filaments?v=cards`). Matte gets a paper grain and silk a stronger sheen. The nozzle pairing panel opens only when a swatch is picked, floating at the bottom, and no longer suggests a test print (still in `/api/filaments/plan`). Both views mark loaded spools with their slot, and there is a *Loaded* toggle (`l=1`); in *Details* the loaded ones come first. This uses the live printer snapshot, so it updates when a spool changes. A loaded spool with no catalog match still shows, with a link to save it from the Printer tab. Shared swatch helpers moved to `swatch.js`. The finish, brand and stock filters are folded behind a *Filters* button (remembered per device, and it shows a count when some are active), and out-of-stock filament is hidden by default unless it's loaded, with a *Show* link under the list. Add, import and export sit below the list, the summary is just filaments and spools in stock, and the phone header takes two rows instead of three on every tab.
