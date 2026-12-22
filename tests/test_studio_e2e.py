@@ -9,6 +9,7 @@ import socket
 import sys
 import threading
 import time
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -136,7 +137,17 @@ def studio_server(tmp_path_factory: pytest.TempPathFactory):
         "commit_subject": "synthetic e2e fixture",
         "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "github": "https://github.com/dan-kirberger/3d-printing",
-        "projects": [],
+        "projects": [
+            {
+                "id": "mini-project",
+                "title": "Mini Project",
+                "status": "in_progress",
+                "section": "In Progress",
+                "models": ["mini_assembly"],
+                "docs": [],
+                "next_step": "Verify draft preview fit.",
+            }
+        ],
         "project_docs": {},
         "models": [meta],
     }
@@ -186,7 +197,7 @@ def studio_server(tmp_path_factory: pytest.TempPathFactory):
         pytest.fail("Studio test server failed to start within 10 s")
 
     try:
-        yield base_url, app
+        yield base_url, app, bundle_dir
     finally:
         server.should_exit = True
         thread.join(timeout=5.0)
@@ -522,7 +533,7 @@ def test_filaments_tab_add_step_filter_and_csv_import(browser_context, studio_se
 
 def test_printer_tab_live_sse_progress_ams_and_save_to_filaments(browser_context, studio_server):
     """Browser E2E for live Printer status: unconfigured setup, SSE live update, header pill, AMS, and save."""
-    base_url, app = studio_server
+    base_url, app, _ = studio_server
     page = browser_context.new_page()
     console_errors: list[str] = []
     page_errors: list[str] = []
@@ -634,7 +645,7 @@ def test_printer_tab_live_sse_progress_ams_and_save_to_filaments(browser_context
 @pytest.mark.parametrize("width", [1280, 390])
 def test_filaments_list_shows_what_is_loaded_and_follows_the_printer(browser_context, studio_server, width):
     """Loaded spools lead the list with their slot, at laptop and phone width, and update without a reload."""
-    base_url, app = studio_server
+    base_url, app, _ = studio_server
 
     def load(*colors: str) -> None:
         trays = [{"id": str(n), "tray_type": "PLA", "tray_color": f"{c}FF"} for n, c in enumerate(colors)]
@@ -684,3 +695,106 @@ def test_filaments_list_shows_what_is_loaded_and_follows_the_printer(browser_con
         page.close()
         for item_id in ids:
             app.state.filaments.delete(item_id)
+
+
+def test_draft_previews_upload_view_3d_and_delete(browser_context, studio_server):
+    """Browser E2E for draft previews: upload zip, see Draft Previews section + project DRAFT badge,
+    open #/preview/<slug> with full 3D playback & drag-to-fit BVH clash, and delete from UI."""
+    base_url, _app, bundle_dir = studio_server
+
+    # Ensure meta.json is included alongside exported bundle files when zipping
+    meta_path = bundle_dir / "meta.json"
+    if not meta_path.exists():
+        cat = httpx.get(f"{base_url}/api/catalog", timeout=5.0).json()
+        meta_path.write_text(json.dumps(cat["models"][0]), encoding="utf-8")
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for file_path in sorted(bundle_dir.iterdir()):
+            if file_path.is_file():
+                zf.write(file_path, arcname=file_path.name)
+
+    resp = httpx.post(
+        f"{base_url}/api/previews/e2e-draft",
+        files={"bundle": ("e2e-draft.zip", buf.getvalue(), "application/zip")},
+        data={
+            "title": "Mini Assembly Draft",
+            "project": "Mini Project",
+            "branch": "feat/e2e-draft",
+            "pr": "56",
+            "notes": "Verify lid travel and BVH clash in draft preview.",
+        },
+        timeout=10.0,
+    )
+    assert resp.status_code == 201, resp.text
+
+    page = browser_context.new_page()
+    console_errors: list[str] = []
+    page_errors: list[str] = []
+    page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+    page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+    try:
+        # 1. Projects (catalog home) shows Draft Previews section + DRAFT badge on matching project
+        page.goto(f"{base_url}/#/", wait_until="domcontentloaded")
+        page.locator("#draft-previews .draft-card").first.wait_for(state="visible", timeout=10_000)
+        card = page.locator('.draft-card[data-draft-slug="e2e-draft"]')
+        assert "Mini Assembly Draft" in card.inner_text()
+        assert "DRAFT" in card.inner_text()
+        assert "feat/e2e-draft" in card.inner_text()
+        assert "PR #56" in card.inner_text()
+
+        # Matching project card displays DRAFT pill and a draft tile
+        proj_card = page.locator(".project", has_text="Mini Project")
+        assert proj_card.locator(".pill.draft").count() == 1
+        assert proj_card.locator("a.tile.is-draft").count() == 1
+
+        # 2. Models view also shows the Draft Previews section
+        page.goto(f"{base_url}/#/models", wait_until="domcontentloaded")
+        page.locator('#draft-previews .draft-card[data-draft-slug="e2e-draft"]').wait_for(
+            state="visible", timeout=10_000
+        )
+
+        # 3. Click through to #/preview/e2e-draft and verify full 3D viewer features
+        page.locator('.draft-card[data-draft-slug="e2e-draft"] .draft-card-link').click()
+        page.wait_for_url("**/preview/e2e-draft", timeout=10_000)
+        page.locator("#loading").wait_for(state="detached", timeout=25_000)
+        page.locator("#asm-bar").wait_for(state="visible", timeout=10_000)
+        page.wait_for_function("() => Boolean(window.__studioViewer)", timeout=10_000)
+
+        assert "Mini Assembly Draft" in page.locator(".side h1").inner_text()
+        assert page.locator(".side .pill.draft").inner_text().strip() == "DRAFT"
+        assert "feat/e2e-draft" in page.locator(".preview-meta-line").inner_text()
+        assert "Verify lid travel" in page.locator(".preview-notes").inner_text()
+
+        # Assembly scrubber works against /preview-bundle/e2e-draft/assembly.json
+        _set_range(page, "#asm-scrub", 0.0)
+        st0 = _viewer_state(page)
+        assert st0["parts"]["top_lid"]["position"] == pytest.approx([0.0, 0.0, 25.0], abs=1e-3)
+
+        # Drag-to-fit BVH clash highlighting works identically on draft previews
+        page.locator("#asm-drag").click()
+        page.locator("#drag-bar").wait_for(state="visible", timeout=5_000)
+        _set_range(page, "#drag-slider", 1.10)
+        assert (page.locator("#drag-hit").text_content() or "").strip().startswith("Clash ·")
+        st_clash = _viewer_state(page)
+        assert set(st_clash["collidingParts"]) == {"top_lid", "base_unit"}
+        assert all(h == RED_CLASH_HEX for h in st_clash["parts"]["top_lid"]["emissiveHex"])
+
+        # Non-blank WebGL render
+        img = _decode_png_data_url(page.evaluate("() => window.__studioViewer.capturePngDataUrl()"))
+        assert int(np.count_nonzero(img[:, :, 3] > 0)) > 500
+
+        # 4. Return to catalog home and delete the draft preview with one click
+        page.goto(f"{base_url}/#/", wait_until="domcontentloaded")
+        page.locator('.draft-del[data-del-preview="e2e-draft"]').wait_for(state="visible", timeout=10_000)
+        page.locator('.draft-del[data-del-preview="e2e-draft"]').click()
+        page.locator('.draft-card[data-draft-slug="e2e-draft"]').wait_for(state="detached", timeout=5_000)
+        assert httpx.get(f"{base_url}/api/previews", timeout=5.0).json() == {"previews": []}
+        assert httpx.get(f"{base_url}/api/previews/e2e-draft", timeout=5.0).status_code == 404
+
+        assert console_errors == [], f"Console errors: {console_errors}"
+        assert page_errors == [], f"Page errors: {page_errors}"
+    finally:
+        page.close()
+        httpx.delete(f"{base_url}/api/previews/e2e-draft", timeout=5.0)

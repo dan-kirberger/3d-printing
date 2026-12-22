@@ -716,13 +716,42 @@ def _tool_read_library_file(app: FastAPI, args: dict[str, Any]) -> tuple[dict[st
     return meta, extra_blocks
 
 
+def _summarize_store_preview(record: dict[str, Any]) -> dict[str, Any]:
+    """Normalize a PreviewStore record into a compact MCP preview summary."""
+    slug = str(record.get("slug") or "")
+    model_meta = record.get("meta") if isinstance(record.get("meta"), dict) else {}
+    metrics = model_meta.get("metrics") if isinstance(model_meta.get("metrics"), dict) else None
+    raw_files = model_meta.get("files") if isinstance(model_meta.get("files"), dict) else {}
+    return {
+        "slug": slug,
+        "title": record.get("title") or model_meta.get("name") or slug,
+        "project": record.get("project") or "",
+        "branch": record.get("branch") or "",
+        "pr": record.get("pr"),
+        "notes": record.get("notes") or "",
+        "created_by": record.get("created_by") or "",
+        "created_at": record.get("created_at"),
+        "updated_at": record.get("updated_at"),
+        "expires_at": record.get("expires_at"),
+        "status": model_meta.get("status") or record.get("status"),
+        "is_assembly": bool(model_meta.get("is_assembly", False)),
+        "extents_mm": metrics.get("extents_mm") if metrics else None,
+        "warnings_count": len(model_meta.get("warnings") or []),
+        "errors_count": len(model_meta.get("errors") or []),
+        "files": sorted(str(v) for v in raw_files.values()) if raw_files else record.get("files") or [],
+        "viewer_route": record.get("viewer_url") or record.get("viewer_route") or f"#/preview/{slug}",
+        "bundle_url": record.get("bundle_base") or record.get("bundle_url") or f"/preview-bundle/{slug}/",
+    }
+
+
 def _tool_list_previews(app: FastAPI, args: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     project_filter = _opt_str(args, "project").lower()
 
     store = getattr(app.state, "previews", None)
     if store is not None and callable(getattr(store, "list_previews", None)):
         raw = store.list_previews()
-        previews = list(raw.get("previews", raw) if isinstance(raw, dict) else raw)
+        raw_list = list(raw.get("previews", raw) if isinstance(raw, dict) else raw)
+        previews = [_summarize_store_preview(item) for item in raw_list if isinstance(item, dict)]
     else:
         previews = _scan_previews_dir(app.state.settings.data / "previews")
 
@@ -736,8 +765,12 @@ def _tool_delete_preview(app: FastAPI, args: dict[str, Any]) -> tuple[dict[str, 
     slug = _validate_preview_slug(_opt_str(args, "slug"))
 
     store = getattr(app.state, "previews", None)
-    if store is not None and callable(getattr(store, "delete", None)):
-        deleted = store.delete(slug)
+    delete_fn = getattr(store, "delete_preview", None) or getattr(store, "delete", None)
+    if store is not None and callable(delete_fn):
+        try:
+            deleted = delete_fn(slug)
+        except ValueError as exc:
+            raise McpToolError(str(exc)) from exc
         if not deleted:
             raise McpToolError(f"Draft preview {slug!r} not found.")
         return {"deleted": slug, "removed": True}, []

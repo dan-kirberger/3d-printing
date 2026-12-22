@@ -558,6 +558,7 @@ def test_mcp_previews_filesystem_and_delete(tmp_path):
         (p1 / "preview.json").write_text(
             json.dumps(
                 {
+                    "slug": "llm-deck-v3-draft",
                     "title": "LLM Deck v3 Draft",
                     "project": "llm-deck",
                     "branch": "feat/deck-v3",
@@ -565,6 +566,7 @@ def test_mcp_previews_filesystem_and_delete(tmp_path):
                     "notes": "Testing tighter snap detent",
                     "created_by": "agent",
                     "created_at": "2026-12-22T15:00:00+00:00",
+                    "updated_at": "2026-12-22T15:00:00+00:00",
                 }
             ),
             encoding="utf-8",
@@ -585,7 +587,19 @@ def test_mcp_previews_filesystem_and_delete(tmp_path):
         (p1 / "model.glb").write_bytes(b"glTF")
 
         (p2 / "preview.json").write_text(
-            json.dumps({"title": "Desk Clip", "project": "desk", "created_at": "2026-12-22T14:00:00+00:00"}),
+            json.dumps(
+                {
+                    "slug": "desk-clip-test",
+                    "title": "Desk Clip",
+                    "project": "desk",
+                    "created_at": "2026-12-22T14:00:00+00:00",
+                    "updated_at": "2026-12-22T14:00:00+00:00",
+                }
+            ),
+            encoding="utf-8",
+        )
+        (p2 / "meta.json").write_text(
+            json.dumps({"name": "desk_clip", "status": "PASS", "warnings": [], "errors": []}),
             encoding="utf-8",
         )
 
