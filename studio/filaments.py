@@ -514,7 +514,6 @@ class FilamentStore:
             "pairings": filament_pairing.pairings(items, loaded),
             "color_order": filament_pairing.color_order(items),
             "loaded": loaded or {},
-            "test_run": filament_pairing.plan(items, loaded=loaded)["test_run"],
         }
 
     def plan_payload(self, material: str = "", loaded: filament_pairing.Loaded | None = None) -> dict[str, Any]:

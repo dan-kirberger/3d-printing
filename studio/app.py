@@ -63,6 +63,19 @@ class FilamentPatch(BaseModel):
     notes: str | None = None
 
 
+class UiFiles(StaticFiles):
+    """UI scripts and styles, revalidated on every load.
+
+    Without this header, browsers guess how long to keep each file, so a device could run an old UI (or a
+    mix of old and new modules) after an update.
+    """
+
+    def file_response(self, *args, **kwargs) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def create_app(settings: Settings | None = None, *, background: bool = True) -> FastAPI:
     s = settings or load()
     builder = Builder(s)
@@ -92,7 +105,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
     def index() -> FileResponse:
         return FileResponse(WEB_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
-    app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+    app.mount("/ui", UiFiles(directory=WEB_DIR), name="ui")
     s.out.mkdir(parents=True, exist_ok=True)
     app.mount("/bundle", StaticFiles(directory=s.out), name="bundle")
 

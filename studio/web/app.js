@@ -13,7 +13,7 @@ const state = {
   info: null,
   status: null,
   printer: null,
-  printerView: null,
+  printerView: null, // the open tab, if it follows live printer updates: { update() }
   viewer: null,
   catalogStamp: '',
 };
@@ -737,7 +737,10 @@ function route() {
   window.scrollTo(0, 0);
   if (segs[0] === 'm' && segs[1]) return viewModel(segs[1]);
   if (segs[0] === 'models') return viewModels(params);
-  if (segs[0] === 'filaments') return renderFilaments($view, params);
+  if (segs[0] === 'filaments') {
+    state.printerView = renderFilaments($view, params, () => state.printer);
+    return;
+  }
   if (segs[0] === 'printer') {
     state.printerView = mountPrinterView($view, {
       getSnapshot: () => state.printer,

@@ -285,6 +285,11 @@ details.trace pre { white-space: pre-wrap; background: var(--panel-2); padding: 
   border-radius: 8px; padding: 5px 11px; font-size: 15px;
 }
 .btn-link:hover { border-color: var(--accent); }
+.toolbar[hidden] { display: none; }
+.fil-toggle { background: var(--panel); color: var(--muted); padding: 6px 12px; }
+.fil-toggle:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--chip); color: var(--text); font-weight: 600; }
+.fil-hidden { margin: 14px 0 0; }
+.fil-hidden button { padding: 2px 6px; color: var(--accent-ink); }
 .fil-select {
   background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px;
 }
@@ -299,23 +304,30 @@ details.trace pre { white-space: pre-wrap; background: var(--panel-2); padding: 
 }
 .fil-card:hover { border-color: var(--accent); }
 .fil-card.fil-out { opacity: 0.72; }
+.fil-card.fil-loaded { border-color: var(--accent); }
+.fil-slots { position: absolute; z-index: 1; left: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 5px; }
+.fil-slot {
+  font-size: 12px; font-weight: 600; line-height: 1; padding: 5px 8px; border-radius: 6px;
+  background: rgb(15 20 25 / 78%); color: #fff;
+}
+.fil-meta a { color: var(--accent-ink); }
 .fil-swatch {
   height: 54px; position: relative; border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
 }
-.fil-swatch.empty, .fw-swatch.empty, .fw-slot-swatch.empty, .fw-dot.empty {
+.fil-swatch.empty, .fw-swatch.empty, .fw-pick-swatch.empty, .fil-dot.empty {
   background: repeating-linear-gradient(45deg, var(--panel-2) 0 10px, var(--line) 10px 20px);
 }
-.fil-swatch.clear, .fw-swatch.clear, .fw-slot-swatch.clear, .fw-dot.clear {
+.fil-swatch.clear, .fw-swatch.clear, .fw-pick-swatch.clear, .fil-dot.clear {
   background:
     linear-gradient(115deg, rgb(255 255 255 / 55%) 0%, rgb(255 255 255 / 10%) 45%, rgb(255 255 255 / 40%) 100%),
     repeating-conic-gradient(#aeb8c2 0 25%, #d5dbe1 0 50%) 0 0 / 16px 16px;
 }
-.fil-swatch.translucent::after, .fw-swatch.translucent::after, .fw-slot-swatch.translucent::after {
+.fil-swatch.translucent::after, .fw-swatch.translucent::after, .fw-pick-swatch.translucent::after {
   content: ""; position: absolute; inset: 0;
   background: linear-gradient(115deg, rgb(255 255 255 / 42%) 0%, rgb(255 255 255 / 0%) 45%, rgb(255 255 255 / 26%) 100%);
 }
 /* finish hints: light and dark strokes, so they show on any color */
-:is(.fil-swatch, .fw-swatch, .fw-slot-swatch, .pr-slot-swatch):is(.fin-wood, .fin-metal, .fin-silk, .fin-sparkle, .fin-marble, .fin-fiber)::after {
+:is(.fil-swatch, .fw-swatch, .fw-pick-swatch, .pr-slot-swatch):is(.fin-matte, .fin-wood, .fin-metal, .fin-silk, .fin-sparkle, .fin-marble, .fin-fiber)::after {
   content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--finish);
 }
 .fin-wood {
@@ -328,7 +340,13 @@ details.trace pre { white-space: pre-wrap; background: var(--panel-2); padding: 
     linear-gradient(100deg, rgb(255 255 255 / 5%) 0%, rgb(255 255 255 / 42%) 28%, rgb(0 0 0 / 14%) 55%, rgb(255 255 255 / 26%) 82%, rgb(0 0 0 / 10%) 100%),
     repeating-linear-gradient(90deg, rgb(255 255 255 / 9%) 0 1px, transparent 1px 3px);
 }
-.fin-silk { --finish: linear-gradient(115deg, transparent 15%, rgb(255 255 255 / 58%) 38%, transparent 58%, rgb(255 255 255 / 24%) 82%, transparent 100%); }
+/* paper-like grain, so matte reads as rough next to a flat Basic swatch */
+.fin-matte {
+  --finish: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 2.6 -1'/%3E%3C/filter%3E%3Crect width='90' height='90' filter='url(%23g)' opacity='.32'/%3E%3C/svg%3E");
+}
+.fin-silk {
+  --finish: linear-gradient(115deg, rgb(0 0 0 / 22%) 0%, transparent 18%, rgb(255 255 255 / 72%) 36%, transparent 54%, rgb(0 0 0 / 20%) 68%, rgb(255 255 255 / 38%) 84%, transparent 100%);
+}
 .fin-sparkle {
   --finish:
     radial-gradient(circle, rgb(255 255 255 / 85%) 0 0.8px, transparent 1.4px) 0 0 / 13px 11px,
@@ -372,57 +390,68 @@ details.trace pre { white-space: pre-wrap; background: var(--panel-2); padding: 
 .fil-acts button.danger:hover { color: var(--fail); border-color: transparent; }
 
 .fil-support { display: flex; align-items: center; gap: 6px; }
-.fw-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgb(128 128 128 / 55%); }
+.fil-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgb(128 128 128 / 55%); }
+
+.fil-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 12px; }
+.fil-title h1, .fil-title .sub { margin: 0; }
+.fil-acts-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); }
+/* floats, because the action that caused it can be anywhere on a long page */
+.fil-toast {
+  position: fixed; z-index: 20; left: 50%; bottom: 20px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px);
+  padding: 10px 16px; border-radius: 10px; font-size: 14px; pointer-events: none;
+  background: var(--text); color: var(--bg); animation: toast 8s forwards;
+}
+@keyframes toast { 0%, 92% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 
 /* color wall */
-.fw-pair {
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
-  padding: 14px 16px; margin-bottom: 22px; scroll-margin: 130px 0 12px;
-}
-.fw-pair-head { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; }
-.fw-pair-head h2 { text-transform: none; letter-spacing: 0; color: var(--text); margin: 0; font-size: 16px; flex: 1; }
-.fw-pair-head button { font-size: 13px; padding: 3px 8px; color: var(--muted); }
-.fw-pair-body { display: flex; align-items: stretch; gap: 16px 24px; flex-wrap: wrap; }
-.fw-nozzle h3 { margin: 0 0 10px; font-size: 13px; }
-.fw-nozzle h3 .small { font-weight: 400; }
-.fw-second { flex: 1 1 420px; min-width: 0; border-left: 1px solid var(--line); padding-left: 24px; }
-.fw-uses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px 24px; }
-@media (max-width: 720px) {
-  .fw-second { flex-basis: 100%; border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 14px; }
-}
-.fw-slot { display: flex; align-items: center; gap: 12px; }
-.fw-slot-swatch { position: relative; overflow: hidden; width: 56px; height: 56px; border-radius: 10px; flex: none; box-shadow: inset 0 0 0 1px rgb(128 128 128 / 45%); }
-.fw-slot-title { font-size: 12px; color: var(--muted); }
-.fw-kind { color: var(--accent-ink); font-weight: 600; }
-.fw-moved { color: var(--warn); font-weight: 600; }
-.fw-alts { margin-top: 6px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.fw-alts button { padding: 5px; border-radius: 50%; display: grid; background: none; border-color: transparent; }
-.fw-alts button:hover { border-color: var(--accent); }
-.fw-alts .fw-dot { width: 20px; height: 20px; }
-.fw-none { margin: 0; color: var(--muted); font-size: 14px; }
-.fw-tip { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
-.fw-group { margin-bottom: 22px; }
-.fw-group h2 { text-transform: none; letter-spacing: 0; color: var(--text); margin: 0 0 10px; font-size: 16px; }
+.fw-group { margin-bottom: 20px; }
+.fw-group h2 { text-transform: none; letter-spacing: 0; color: var(--text); margin: 0 0 8px; font-size: 17px; }
 .fw-group h2 .small { font-weight: 400; margin-left: 4px; }
-.fw-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; }
-.fw-tile { display: flex; flex-direction: column; padding: 0; border: 0; background: none; text-align: left; min-width: 0; }
+.fw-finishes { display: flex; flex-wrap: wrap; gap: 12px 26px; }
+.fw-finish { min-width: 0; }
+.fw-finish h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.fw-tiles { display: flex; flex-wrap: wrap; gap: 10px; }
+.fw-tile {
+  width: 82px; display: flex; flex-direction: column; padding: 0; border: 0; background: none;
+  text-align: left; text-decoration: none; color: inherit;
+  scroll-margin: 140px 0 calc(45vh + 20px); /* clear of the header and the pairing panel */
+}
 .fw-swatch {
-  position: relative; overflow: hidden; height: 84px; border-radius: 10px; margin-bottom: 6px;
+  position: relative; overflow: hidden; height: 58px; border-radius: 9px; margin-bottom: 4px;
   box-shadow: inset 0 0 0 1px rgb(128 128 128 / 45%); outline: 2px solid transparent; outline-offset: 2px;
 }
 .fw-tile:hover .fw-swatch { outline-color: var(--line); }
 .fw-tile.is-part .fw-swatch { outline-color: var(--accent); }
 :is(.fw-tile.is-support, .fw-tile.is-color) .fw-swatch { outline: 2px dashed var(--accent); }
 .fw-tile.out .fw-swatch { opacity: 0.35; }
-.fw-role, .fw-count, .fw-ams {
-  position: absolute; z-index: 1; font-size: 11px; font-weight: 600; line-height: 1; padding: 4px 6px; border-radius: 6px;
-  background: rgb(15 20 25 / 78%); color: #fff;
+.fw-role {
+  position: absolute; z-index: 1; left: 5px; top: 5px; font-size: 11px; font-weight: 600; line-height: 1;
+  padding: 3px 5px; border-radius: 5px; background: var(--accent); color: #06281d;
 }
-.fw-role { left: 6px; top: 6px; }
-.fw-ams { left: 6px; bottom: 6px; }
-.fw-count { right: 6px; bottom: 6px; }
-.fw-name { font-size: 13.5px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
-.fw-sub { font-size: 12px; color: var(--muted); }
+.fw-slots { position: absolute; z-index: 1; left: 5px; bottom: 5px; display: flex; flex-wrap: wrap; gap: 3px; }
+.fw-slots .fil-slot { font-size: 11px; padding: 4px 6px; }
+.fw-name { font-size: 13px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.fw-sub { font-size: 12px; line-height: 1.3; color: var(--muted); }
+
+/* the picked filament's pairing floats at the bottom, so picking never moves the wall */
+.fw-pair {
+  position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: flex-start; gap: 12px;
+  max-height: 45vh; overflow-y: auto; padding: 12px 14px; border-radius: var(--radius);
+  background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 28px rgb(0 0 0 / 28%);
+}
+.fw-uses { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px 24px; }
+.fw-pair-acts { display: flex; gap: 4px; }
+.fw-pair-acts button { font-size: 13px; padding: 4px 9px; }
+.fw-pick { display: flex; align-items: center; gap: 10px; }
+.fw-pick-swatch { position: relative; overflow: hidden; width: 46px; height: 46px; border-radius: 9px; flex: none; box-shadow: inset 0 0 0 1px rgb(128 128 128 / 45%); }
+.fw-pick-title { font-size: 12px; color: var(--muted); }
+.fw-kind { color: var(--accent-ink); font-weight: 600; }
+.fw-moved { color: var(--warn); font-weight: 600; }
+.fw-alts { margin-top: 4px; display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+.fw-alts button { padding: 4px; border-radius: 50%; display: grid; background: none; border-color: transparent; }
+.fw-alts button:hover { border-color: var(--accent); }
+.fw-alts .fil-dot { width: 18px; height: 18px; }
+.fw-none { margin: 0; color: var(--muted); font-size: 14px; }
 
 .fil-dialog { width: min(620px, 94vw); }
 .fil-dialog.wide { width: min(780px, 94vw); }
@@ -597,6 +626,20 @@ dialog pre { margin: 0; padding: 14px; max-height: 70vh; overflow: auto; white-s
   .pr-job-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 580px) {
+  /* two header rows: name and status, then the tabs */
+  .top { row-gap: 4px; }
+  .top nav { order: 4; flex-basis: 100%; }
+  .top-right { order: 1; flex: 1 1 0; justify-content: flex-end; }
+  .build { flex: 0 1 auto; min-width: 0; padding: 4px 8px; }
+  .fil-toolbar { gap: 8px; margin-bottom: 14px; }
+  .fil-toolbar input[type=search] { order: 1; flex-basis: 100%; max-width: none; }
+  .fil-toolbar #fil-mat { order: 2; }
+  .fw-tiles { gap: 10px 9px; }
+  .fw-finish { flex-basis: 100%; }
+  .fw-uses { gap: 8px; }
+  .fw-pick-swatch { width: 34px; height: 34px; }
+  .top nav { gap: 2px; margin-left: -7px; }
+  .top nav a { padding: 6px 7px; font-size: 14px; }
   .fil-form-grid { grid-template-columns: minmax(0, 1fr); }
   .pr-slots { grid-template-columns: minmax(0, 1fr); }
 }

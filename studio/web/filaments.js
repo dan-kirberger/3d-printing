@@ -1,6 +1,7 @@
 // Studio Filaments tab: brand / material / color catalog + BambuMan/Bambuddy CSV importer.
 
-import { esc, isClear, swatchAttrs, wallHtml } from './filament-wall.js';
+import { wallHtml } from './filament-wall.js';
+import { esc, isClear, swatchAttrs } from './swatch.js';
 
 async function api(path, opts) {
   const r = await fetch(path, opts);
@@ -23,7 +24,62 @@ function normalizeHexInput(raw) {
   return `#${d}`;
 }
 
-function cardHtml(item, support) {
+/**
+ * Spools in the printer right now, in slot order: `slots` maps catalog ids to badges, and `unlisted` holds
+ * stand-in items for loaded spools with no match in the catalog, so a loaded color never goes missing.
+ */
+function loadedNow(snap) {
+  const slots = new Map();
+  const unlisted = [];
+  const ams = snap?.connected ? snap.telemetry?.ams : null;
+  const trays = [
+    ...(ams?.units || []).flatMap((u) => u.trays.map((tray) => (
+      { tray, nozzle: u.nozzle, where: u.trays.length === 1 ? u.name : `AMS ${tray.label}` }
+    ))),
+    ...(ams?.external || []).map((tray) => ({ tray, nozzle: tray.nozzle, where: tray.label })),
+  ].filter(({ tray }) => !tray.empty);
+  trays.forEach(({ tray, nozzle, where }, order) => {
+    const badge = { where, nozzle, order };
+    const id = tray.catalog_match?.id;
+    if (id) {
+      slots.set(id, [...(slots.get(id) || []), badge]);
+    } else {
+      unlisted.push({
+        badge,
+        brand: '',
+        material: tray.material,
+        subtype: tray.subtype,
+        color_name: tray.alpha === 0 ? 'Clear' : tray.sub_brand || tray.material,
+        color_hex: tray.color_hex,
+        extra_colors: tray.extra_colors,
+        spools: 1,
+      });
+    }
+  });
+  return { slots, unlisted, count: trays.length };
+}
+
+function badgesHtml(badges) {
+  return badges.length ? `<div class="fil-slots">${badges.map((b) => (
+    `<span class="fil-slot">${esc(b.where)}${b.nozzle === 'second' ? ' · 2nd nozzle' : ''}</span>`
+  )).join('')}</div>` : '';
+}
+
+function unlistedCardHtml(item) {
+  return `<article class="fil-card fil-loaded">
+    <div ${swatchAttrs(item, 'fil-swatch')}>${badgesHtml([item.badge])}</div>
+    <div class="fil-body">
+      <div class="fil-title-row">
+        <h3>${esc(item.color_name)}</h3>
+        ${item.color_hex && !isClear(item) ? `<code class="fil-hex">${esc(item.color_hex)}</code>` : ''}
+      </div>
+      <div class="fil-tags"><span class="fil-tag tag-mat">${esc(item.material)}</span></div>
+      <div class="fil-meta">Loaded, but it doesn't match a filament in this list. <a href="#/printer">Save it from the Printer tab</a></div>
+    </div>
+  </article>`;
+}
+
+function cardHtml(item, support, badges) {
   const out = (item.spools || 0) <= 0;
   const hexLabel = isClear(item) ? '' : [item.color_hex, ...(item.extra_colors || [])].filter(Boolean).join(' · ');
   const tags = [
@@ -37,11 +93,11 @@ function cardHtml(item, support) {
     item.rfid_uids?.length ? `RFID ×${item.rfid_uids.length}` : '',
   ].filter(Boolean).join(' · ');
   const countText = out
-    ? '<span class="pill fil-out-pill">Out of stock</span>'
+    ? '<span class="pill fil-out-pill" title="Out of stock">Out</span>'
     : `<strong>${item.spools}</strong> spool${item.spools === 1 ? '' : 's'}`;
 
-  return `<article class="fil-card${out ? ' fil-out' : ''}" data-id="${esc(item.id)}">
-    <div ${swatchAttrs(item, 'fil-swatch')}></div>
+  return `<article class="fil-card${out ? ' fil-out' : ''}${badges.length ? ' fil-loaded' : ''}" data-id="${esc(item.id)}">
+    <div ${swatchAttrs(item, 'fil-swatch')}>${badgesHtml(badges)}</div>
     <div class="fil-body">
       <div class="fil-title-row">
         <h3>${esc(item.color_name)}</h3>
@@ -50,7 +106,7 @@ function cardHtml(item, support) {
       <div class="fil-tags">${tags}</div>
       ${metaParts ? `<div class="fil-meta">${metaParts}</div>` : ''}
       ${item.notes ? `<p class="fil-notes">${esc(item.notes)}</p>` : ''}
-      ${support ? `<div class="fil-meta fil-support" title="Best support interface to load in the 2nd nozzle"><span ${swatchAttrs(support, 'fw-dot')}></span>Support interface: ${esc([support.color_name, support.material].join(' '))}</div>` : ''}
+      ${support ? `<div class="fil-meta fil-support" title="Best support interface to load in the 2nd nozzle"><span ${swatchAttrs(support, 'fil-dot')}></span>Support interface: ${esc([support.color_name, support.material].join(' '))}</div>` : ''}
     </div>
     <div class="fil-foot">
       <div class="fil-stepper" aria-label="Spool count">
@@ -71,7 +127,23 @@ function datalistOptions(values) {
     .map((v) => `<option value="${esc(v)}"></option>`).join('');
 }
 
-export async function renderFilaments($view, params) {
+// Whether the extra filters are open is remembered per device. Storage can be blocked, so it's best effort.
+const MORE_KEY = 'studio.filaments.moreFilters';
+function savedMore() {
+  try { return localStorage.getItem(MORE_KEY) === '1'; } catch { return false; }
+}
+function saveMore(open) {
+  try { localStorage.setItem(MORE_KEY, open ? '1' : '0'); } catch { /* not remembered */ }
+}
+
+/** Draws the tab and returns `{ update }`, to call whenever the live printer snapshot changes. */
+export function renderFilaments($view, params, getPrinter) {
+  const view = { update() {} }; // replaced once the inventory has loaded
+  mount($view, params, getPrinter, view);
+  return view;
+}
+
+async function mount($view, params, getPrinter, view) {
   $view.innerHTML = '<h1>Filaments</h1><div class="empty">Loading filament inventory…</div>';
 
   let data;
@@ -87,11 +159,15 @@ export async function renderFilaments($view, params) {
     material: params.get('m') || 'all',
     brand: params.get('b') || 'all',
     finish: params.get('f') || 'all',
-    stock: params.get('s') || 'all',
-    view: params.get('v') === 'wall' ? 'wall' : 'cards',
+    stock: ['all', 'out'].includes(params.get('s')) ? params.get('s') : 'in',
+    loaded: params.get('l') === '1',
+    view: params.get('v') === 'cards' ? 'cards' : 'wall',
   };
-  const pairSel = { part: '', color: '', support: '' }; // color wall selection; empty = suggested test print
 
+  const moreCount = () => [filter.finish !== 'all', filter.brand !== 'all', filter.stock !== 'in'].filter(Boolean).length;
+  let moreOpen = savedMore() || moreCount() > 0;
+  const pairSel = { part: '', color: '', support: '' }; // color wall: picked filament and its 2nd nozzle picks
+  let loaded = loadedNow(getPrinter());
   const state = { data, notice: '', pendingCsv: '', pendingPreview: null };
 
   const reload = async (notice = '') => {
@@ -101,26 +177,33 @@ export async function renderFilaments($view, params) {
   };
 
   function summaryText() {
-    const items = state.data.items || [];
-    const inStock = items.filter((i) => (i.spools || 0) > 0);
-    const totalSpools = items.reduce((acc, i) => acc + (i.spools || 0), 0);
-    const where = state.data.storage === 'library' ? 'studio share (filaments.json)' : 'app data (filaments.json)';
-    return `${items.length} filament${items.length === 1 ? '' : 's'} · ${inStock.length} in stock (${totalSpools} spool${totalSpools === 1 ? '' : 's'}) · saved in ${where}`;
+    const inStock = (state.data.items || []).filter((i) => (i.spools || 0) > 0);
+    const spools = inStock.reduce((acc, i) => acc + i.spools, 0);
+    return `${inStock.length} filament${inStock.length === 1 ? '' : 's'} · ${spools} spool${spools === 1 ? '' : 's'}`;
   }
 
-  function filteredItems() {
+  const badgesOf = (item) => (item.badge ? [item.badge] : loaded.slots.get(item.id) || []);
+
+  /** Matching filaments, with the loaded ones first in slot order. */
+  function filteredItems(stock = filter.stock) {
     const q = filter.q.trim().toLowerCase();
-    return (state.data.items || []).filter((item) => {
+    const slotOrder = (item) => badgesOf(item)[0]?.order ?? Infinity;
+    return [...(state.data.items || []), ...loaded.unlisted].filter((item) => {
       if (filter.material !== 'all' && item.material.toLowerCase() !== filter.material.toLowerCase()) return false;
       if (filter.brand !== 'all' && item.brand.toLowerCase() !== filter.brand.toLowerCase()) return false;
       if (filter.finish !== 'all' && (item.subtype || '').toLowerCase() !== filter.finish.toLowerCase()) return false;
-      if (filter.stock === 'in' && (item.spools || 0) <= 0) return false;
-      if (filter.stock === 'out' && (item.spools || 0) > 0) return false;
+      const isLoaded = badgesOf(item).length > 0;
+      if (filter.loaded && !isLoaded) return false;
+      if (stock === 'in' && (item.spools || 0) <= 0 && !isLoaded) return false; // loaded, so not really out
+      if (stock === 'out' && (item.spools || 0) > 0) return false;
       if (q) {
-        const hay = `${item.brand} ${item.material} ${item.subtype} ${item.color_name} ${item.color_hex} ${item.location} ${item.material_number} ${item.notes}`.toLowerCase();
+        const hay = `${item.brand} ${item.material} ${item.subtype} ${item.color_name} ${item.color_hex} ${item.location || ''} ${item.material_number || ''} ${item.notes || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
+    }).sort((a, b) => {
+      const [x, y] = [slotOrder(a), slotOrder(b)];
+      return x === y ? 0 : x - y;
     });
   }
 
@@ -130,8 +213,9 @@ export async function renderFilaments($view, params) {
     if (filter.material !== 'all') sp.set('m', filter.material);
     if (filter.brand !== 'all') sp.set('b', filter.brand);
     if (filter.finish !== 'all') sp.set('f', filter.finish);
-    if (filter.stock !== 'all') sp.set('s', filter.stock);
-    if (filter.view !== 'cards') sp.set('v', filter.view);
+    if (filter.stock !== 'in') sp.set('s', filter.stock);
+    if (filter.loaded) sp.set('l', '1');
+    if (filter.view !== 'wall') sp.set('v', filter.view);
     const qs = sp.toString();
     history.replaceState(null, '', `#/filaments${qs ? `?${qs}` : ''}`);
   }
@@ -159,13 +243,21 @@ export async function renderFilaments($view, params) {
     if (!(state.data.items || []).length) {
       grid.innerHTML = `<div class="empty fil-empty">No filaments yet. Click <b>Add filament</b> or <b>Import CSV</b> (or drop a BambuMan CSV anywhere on this page).</div>`;
     } else if (!list.length) {
-      grid.innerHTML = '<div class="empty fil-empty">No filaments match your filter.</div>';
+      const why = filter.loaded && !loaded.count
+        ? 'The printer isn\'t reporting any loaded spools. It may be off or offline.'
+        : 'No filaments match your filter.'; // the line below says if out-of-stock ones do
+      grid.innerHTML = `<div class="empty fil-empty">${why}</div>`;
     } else {
       const byId = new Map(state.data.items.map((i) => [i.id, i]));
-      grid.innerHTML = wall
-        ? wallHtml(state.data, list, pairSel)
-        : list.map((i) => cardHtml(i, byId.get(state.data.pairings?.[i.id]?.support?.[0]?.id))).join('');
+      grid.innerHTML = wall ? wallHtml(state.data, list, pairSel, badgesOf) : list.map((i) => (i.badge
+        ? unlistedCardHtml(i)
+        : cardHtml(i, byId.get(state.data.pairings?.[i.id]?.support?.[0]?.id), badgesOf(i)))).join('');
     }
+    const hidden = filter.stock === 'in' ? filteredItems('all').length - list.length : 0;
+    $view.querySelector('#fil-hidden').innerHTML = hidden
+      ? `${hidden} out of stock hidden <button type="button" class="ghost" id="fil-show-out">Show</button>` : '';
+    const n = moreCount();
+    $view.querySelector('#fil-more-btn').textContent = n ? `Filters · ${n}` : 'Filters';
     const sub = $view.querySelector('#fil-sub');
     if (sub) sub.textContent = summaryText();
     syncUrl();
@@ -195,39 +287,41 @@ export async function renderFilaments($view, params) {
         </select>`
       : '';
 
-    const stockButtons = [['all', 'All'], ['in', 'In stock'], ['out', 'Out']].map(([k, lbl]) => (
+    const stockButtons = [['in', 'In stock'], ['out', 'Out of stock'], ['all', 'Both']].map(([k, lbl]) => (
       `<button type="button" data-stock="${k}" class="${filter.stock === k ? 'on' : ''}">${lbl}</button>`
     )).join('');
 
-    const viewButtons = [['cards', 'Cards'], ['wall', 'Color wall']].map(([k, lbl]) => (
+    const viewButtons = [['wall', 'Colors'], ['cards', 'Details']].map(([k, lbl]) => (
       `<button type="button" data-view="${k}" class="${filter.view === k ? 'on' : ''}">${lbl}</button>`
     )).join('');
 
     $view.innerHTML = `
-      <div class="fil-head">
-        <div>
-          <h1>Filaments</h1>
-          <p class="sub" id="fil-sub">${esc(summaryText())}</p>
-        </div>
-        <div class="fil-head-acts">
-          <button type="button" class="primary" id="fil-add-btn">+ Add filament</button>
-          <button type="button" id="fil-import-btn">Import CSV</button>
-          ${items.length ? '<a class="btn-link" href="/api/filaments/export.csv" download="filaments.csv">Export CSV</a>' : ''}
-        </div>
+      <div class="fil-title">
+        <h1>Filaments</h1>
+        <span class="sub" id="fil-sub">${esc(summaryText())}</span>
       </div>
 
-      ${state.notice ? `<div class="notice" id="fil-notice">${esc(state.notice)}</div>` : '<div id="fil-notice"></div>'}
-
-      <div class="toolbar">
+      <div class="toolbar fil-toolbar">
         <div class="seg" id="fil-view" aria-label="View">${viewButtons}</div>
         <input type="search" id="fil-q" placeholder="Search color, brand, material, notes…" value="${esc(filter.q)}">
         ${facets.materials.length > 1 ? `<div class="seg" id="fil-mat" aria-label="Material filter">${matButtons}</div>` : ''}
+        <button type="button" class="fil-toggle" id="fil-loaded" aria-pressed="${filter.loaded}" title="Only what's in the printer now">Loaded</button>
+        <button type="button" class="fil-toggle" id="fil-more-btn" aria-expanded="${moreOpen}" aria-controls="fil-more">Filters</button>
+      </div>
+      <div class="toolbar" id="fil-more"${moreOpen ? '' : ' hidden'}>
         <select id="fil-finish" class="fil-select" aria-label="Filter by finish"></select>
         ${brandSelect}
         <div class="seg" id="fil-stock" aria-label="Stock filter">${stockButtons}</div>
       </div>
 
       <div class="fil-grid" id="fil-grid"></div>
+      <p class="small fil-hidden" id="fil-hidden"></p>
+      <div class="fil-acts-row">
+        <button type="button" id="fil-add-btn">+ Add filament</button>
+        <button type="button" id="fil-import-btn">Import CSV</button>
+        ${items.length ? '<a class="btn-link" href="/api/filaments/export.csv" download="filaments.csv">Export CSV</a>' : ''}
+      </div>
+      ${state.notice ? `<div class="fil-toast" id="fil-notice" role="status">${esc(state.notice)}</div>` : ''}
       <div class="drop" id="fil-drop">Drop CSV to preview filament import</div>
 
       <datalist id="dl-brands">${datalistOptions([...sug.brands, ...facets.brands])}</datalist>
@@ -445,12 +539,30 @@ export async function renderFilaments($view, params) {
       drawGridOnly();
     });
 
+    const setStock = (stock) => {
+      filter.stock = stock;
+      $view.querySelectorAll('#fil-stock button').forEach((x) => x.classList.toggle('on', x.dataset.stock === stock));
+      drawGridOnly();
+    };
     $view.querySelector('#fil-stock').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-stock]');
-      if (!b) return;
-      filter.stock = b.dataset.stock;
-      $view.querySelectorAll('#fil-stock button').forEach((x) => x.classList.toggle('on', x === b));
+      if (b) setStock(b.dataset.stock);
+    });
+    $view.querySelector('#fil-hidden').addEventListener('click', (e) => {
+      if (e.target.closest('#fil-show-out')) setStock('all');
+    });
+
+    $view.querySelector('#fil-loaded').addEventListener('click', (e) => {
+      filter.loaded = !filter.loaded;
+      e.currentTarget.setAttribute('aria-pressed', filter.loaded);
       drawGridOnly();
+    });
+
+    $view.querySelector('#fil-more-btn').addEventListener('click', (e) => {
+      moreOpen = !moreOpen;
+      saveMore(moreOpen);
+      e.currentTarget.setAttribute('aria-expanded', moreOpen);
+      $view.querySelector('#fil-more').hidden = !moreOpen;
     });
 
     $view.querySelector('#fil-view').addEventListener('click', (e) => {
@@ -463,23 +575,24 @@ export async function renderFilaments($view, params) {
 
     // Color wall: pick a filament to see its nozzle pairing, swap the second color or support, or edit
     $view.querySelector('#fil-grid').addEventListener('click', (e) => {
-      const b = e.target.closest('.fw-tile, [data-pick], [data-edit], [data-clear-pair]');
+      const b = e.target.closest('button.fw-tile, [data-pick], [data-edit], [data-clear-pair]');
       if (!b) return;
       if (b.dataset.edit) {
         openEditDialog(state.data.items.find((i) => i.id === b.dataset.edit));
         return;
       }
+      const was = pairSel.part;
       if (b.dataset.pick) {
         pairSel[b.dataset.use] = b.dataset.pick;
       } else {
-        pairSel.part = b.dataset.id || '';
-        pairSel.color = '';
-        pairSel.support = '';
+        const id = b.dataset.id || '';
+        Object.assign(pairSel, { part: id === was ? '' : id, color: '', support: '' });
       }
       drawGridOnly();
-      // The redraw drops focus, and on a phone the panel may be scrolled out of view.
-      $view.querySelector('.fw-tile.is-part')?.focus({ preventScroll: true });
-      $view.querySelector('.fw-pair')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      // The redraw drops keyboard focus
+      const tile = $view.querySelector(`.fw-tile[data-id="${CSS.escape(pairSel.part || was)}"]`);
+      tile?.focus({ preventScroll: true });
+      if (pairSel.part && !b.dataset.pick) tile?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     });
 
     // Card actions: +/- spools, Edit, Delete
@@ -634,4 +747,15 @@ export async function renderFilaments($view, params) {
   }
 
   drawPage();
+
+  // Status events arrive every second or so during a print; redraw only when a spool changes.
+  view.update = () => {
+    const next = loadedNow(getPrinter());
+    if (JSON.stringify([...next.slots, next.unlisted]) === JSON.stringify([...loaded.slots, loaded.unlisted])) return;
+    loaded = next;
+    drawGridOnly();
+    // The server ranks pairings by what is loaded, so fetch those again too.
+    api('/api/filaments').then((fresh) => { state.data = fresh; drawGridOnly(); }).catch(() => {});
+  };
+  view.update();
 }
