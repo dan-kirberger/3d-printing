@@ -1,6 +1,6 @@
 // Studio Printer tab + top-bar live status pill (fed by /api/printer/events SSE).
 
-import { esc, finishClass } from './filament-wall.js';
+import { esc, finishClass } from './swatch.js';
 
 const JOB_LABELS = {
   IDLE: 'Idle',

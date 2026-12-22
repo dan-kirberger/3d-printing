@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -167,7 +168,11 @@ def test_api_info_and_empty_catalog(tmp_path):
         assert info["library"] is True and info["you"]["login"] == "me@example.com"
         assert client.get("/api/catalog").json()["models"] == []
         assert client.get("/").status_code == 200
-        assert client.get("/static/app.js").status_code == 200
+        # Every UI file must be revalidated, or a device keeps running the old UI after an update.
+        for path in ("/", *re.findall(r'(?:src|href)="(/ui/[^"]+)"', client.get("/").text), "/ui/filaments.js"):
+            r = client.get(path)
+            assert (r.status_code, r.headers["cache-control"]) == (200, "no-cache"), path
+        assert client.get("/ui/app.js", headers={"If-None-Match": client.get("/ui/app.js").headers["etag"]}).status_code == 304
 
 
 def test_api_serves_catalog_and_bundles(tmp_path):

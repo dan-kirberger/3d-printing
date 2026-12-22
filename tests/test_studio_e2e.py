@@ -401,7 +401,7 @@ def test_filaments_tab_add_step_filter_and_csv_import(browser_context, studio_se
     page.on("pageerror", lambda err: page_errors.append(str(err)))
 
     try:
-        page.goto(f"{studio_server_url}/#/filaments", wait_until="domcontentloaded")
+        page.goto(f"{studio_server_url}/#/filaments?v=cards", wait_until="domcontentloaded")
         page.locator("#fil-add-btn").wait_for(state="visible", timeout=10_000)
 
         # Add a filament through the modal
@@ -447,12 +447,18 @@ def test_filaments_tab_add_step_filter_and_csv_import(browser_context, studio_se
 
         # The finish filter offers only what the chosen material comes in, and resets when it can't apply
         finish = page.locator("#fil-finish")
+        assert finish.is_hidden()
+        page.locator("#fil-more-btn").click()
         assert finish.locator("option").all_inner_texts() == ["All finishes", "Translucent"]
         page.locator('#fil-mat button[data-mat="PLA"]').click()
         finish.select_option("Wood")
         assert page.locator(".fil-card h3").all_inner_texts() == ["Rosewood"]
         assert page.locator(".fil-swatch.fin-wood").count() == 1
         assert "f=Wood" in page.url
+        # Folding the filters away leaves a count, so an active one can't be forgotten
+        page.locator("#fil-more-btn").click()
+        assert finish.is_hidden() and page.locator("#fil-more-btn").inner_text() == "Filters · 1"
+        page.locator("#fil-more-btn").click()
         page.locator('#fil-mat button[data-mat="PETG"]').click()
         assert finish.input_value() == "all"
         assert page.locator(".fil-card h3").all_inner_texts() == ["Clear"]
@@ -470,19 +476,43 @@ def test_filaments_tab_add_step_filter_and_csv_import(browser_context, studio_se
         )
         assert len(boxes) == 3 and len({tuple(b) for b in boxes}) == 1, boxes
 
-        # Color wall: grouped by material, with both uses of the 2nd nozzle offered for a picked PLA
+        # Nothing is loaded without a printer, and the Loaded filter says so
+        assert page.locator(".fil-slot").count() == 0
+        page.locator("#fil-loaded").click()
+        assert "isn't reporting any loaded spools" in page.locator("#fil-grid").inner_text()
+        page.locator("#fil-loaded").click()
+
+        # Out of stock is hidden by default, with a way to bring it back
+        assert page.locator("#fil-hidden").inner_text() == ""
+        _fil_card(page, "Rosewood").locator('button[data-step="-1"]').click()
+        _fil_card(page, "Rosewood").wait_for(state="detached", timeout=5_000)
+        assert "1 out of stock hidden" in page.locator("#fil-hidden").inner_text()
+        page.locator("#fil-show-out").click()
+        assert "s=all" in page.url
+        _fil_card(page, "Rosewood").locator('button[data-step="1"]').click()
+        page.locator(".fil-card.fil-out").wait_for(state="detached", timeout=5_000)
+        page.locator('#fil-stock button[data-stock="in"]').click()
+        assert page.locator(".fil-card").count() == 4
+
+        # Color wall: grouped by material and finish, with both uses of the 2nd nozzle for a picked PLA
         page.locator('#fil-view button[data-view="wall"]').click()
+        assert "v=cards" not in page.url
         assert page.locator(".fw-tile").count() == 4
         assert page.locator(".fw-group").count() == 2
-        assert "Good combo for a test print" in page.locator(".fw-pair").inner_text()
+        assert sorted(page.locator(".fw-finish h3").all_inner_texts()) == ["Basic", "Matte", "Translucent", "Wood"]
+        assert page.locator(".fw-swatch.fin-matte").count() == 1
+        assert page.locator(".fw-pair").count() == 0
         page.locator(".fw-tile", has_text="Army Green").click()
-        pair = page.locator(".fw-pair").inner_text()
-        assert "Print with Army Green" in pair
+        assert "Army Green" in page.locator(".fw-pair .fw-use").first.inner_text()
         assert "Charcoal" in page.locator('.fw-use[data-role="color"]').inner_text()
         assert "PETG" in page.locator('.fw-use[data-role="support"]').inner_text()
         assert "Charcoal" in page.locator(".fw-tile.is-color").inner_text()
         assert "Clear" in page.locator(".fw-tile.is-support").inner_text()
-        assert "v=wall" in page.url
+        page.locator(".fw-pair [data-edit]").click()
+        assert page.locator("#fe-color-name").input_value() == "Army Green"
+        page.locator("#fe-cancel").click()
+        page.locator("[data-clear-pair]").click()
+        assert page.locator(".fw-pair").count() == 0
 
         assert console_errors == [], f"Console errors: {console_errors}"
         assert page_errors == [], f"Page errors: {page_errors}"
@@ -599,3 +629,58 @@ def test_printer_tab_live_sse_progress_ams_and_save_to_filaments(browser_context
         assert page_errors == [], f"Page errors: {page_errors}"
     finally:
         page.close()
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_filaments_list_shows_what_is_loaded_and_follows_the_printer(browser_context, studio_server, width):
+    """Loaded spools lead the list with their slot, at laptop and phone width, and update without a reload."""
+    base_url, app = studio_server
+
+    def load(*colors: str) -> None:
+        trays = [{"id": str(n), "tray_type": "PLA", "tray_color": f"{c}FF"} for n, c in enumerate(colors)]
+        trays += [{"id": str(n)} for n in range(len(colors), 4)]
+        ht = {"id": "128", "tray": [{"id": "0", "tray_type": "PETG", "tray_sub_brands": "PETG HF", "tray_color": "123456FF"}]}
+        report = {"print": {"ams": {"ams": [{"id": "0", "tray": trays}, ht]}}}
+        app.state.printer.ingest_message(report, connected=True)
+
+    dual = {"extruder": {"info": [{"id": 0, "temp": 30}, {"id": 1, "temp": 30}]}}
+    app.state.printer.ingest_message({"print": {"device": dual}}, connected=True)
+    ids = [
+        app.state.filaments.create({"material": "PLA", "color_name": name, "color_hex": hx})["id"]
+        for name, hx in (("Aqua Test", "#00A0A1"), ("Spare Test", "#0A0B0C"), ("Zinc Test", "#70707A"))
+    ]
+    app.state.filaments.update(ids[0], {"spools": 0})  # loaded beats out of stock, so Aqua still shows
+    page = browser_context.new_page()
+    page.set_viewport_size({"width": width, "height": 800})
+    titles = page.locator(".fil-card h3")
+    try:
+        load("70707A", "00A0A1")
+        page.goto(f"{base_url}/#/filaments?v=cards", wait_until="domcontentloaded")
+        page.locator(".fil-slot").first.wait_for(state="visible", timeout=10_000)
+        # Slot order beats list order, and a loaded spool missing from the catalog still shows up
+        assert titles.all_inner_texts()[:3] == ["Zinc Test", "Aqua Test", "PETG HF"]
+        assert page.locator(".fil-slot").all_inner_texts() == ["AMS A1", "AMS A2", "AMS HT 1 · 2nd nozzle"]
+        total = titles.count()
+
+        page.locator("#fil-loaded").click()
+        assert titles.count() == 3 < total
+        assert "l=1" in page.url
+        assert "Save it from the Printer tab" in page.locator(".fil-card").nth(2).inner_text()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+        # The color wall marks the same spools
+        page.locator('#fil-view button[data-view="wall"]').click()
+        assert page.locator(".fw-tile.loaded").count() == page.locator(".fw-tile").count() == 3
+        assert "AMS A1" in page.locator(".fw-tile", has_text="Zinc Test").inner_text()
+        assert page.locator("a.fw-tile").get_attribute("href") == "#/printer"
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.locator('#fil-view button[data-view="cards"]').click()
+
+        load("00A0A1")
+        page.locator(".fil-card", has_text="Zinc Test").wait_for(state="detached", timeout=5_000)
+        assert titles.all_inner_texts() == ["Aqua Test", "PETG HF"]
+        assert page.locator(".fil-slot").first.inner_text() == "AMS A1"
+    finally:
+        page.close()
+        for item_id in ids:
+            app.state.filaments.delete(item_id)
