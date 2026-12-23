@@ -66,4 +66,4 @@ Building and formatting a spreadsheet via repeated `gsheets mutate` calls trigge
 6. **Labeled Multi-Plate Assembly Guide (`>= 3` plates):**
    - Generate a 2-panel color-coded PNG (`renders/<project>_assembly_guide.png`): **Top-Down Labeled Seam & Clip Map** + **Slightly Exploded 3D Isometric CAD Preview** rendered directly from the real models, with every part (`P1`–`Pn`), clip, and key clearly labeled.
 7. **Stage Print-Ready Bundle:**
-   - Copy the exact `.step` files needed right now into `exports/to_print/<batch_name>/` with quantity prefixes (`1x_`, `2x_`) + `PRINT_NOTES.txt` (settings, quantities, recommended print order) and update `MODELS.md`.
+   - Copy the exact `.step` (and optionally `.3mf`) files needed right now into **`S:\prints\<project>\`** (fallback `exports/to_print/<batch_name>/` if the `studio` share isn't mounted) with quantity prefixes (`1x_`, `2x_`) + `PRINT_NOTES.txt` (settings, quantities, recommended print order), upload a Studio draft preview (`tools/studio_preview.py`), and update `MODELS.md`.
