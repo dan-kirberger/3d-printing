@@ -12,16 +12,17 @@ Follow this checklist whenever finishing a design milestone, handing off files t
 
 ---
 
-## 1. Stage a Print-Ready Bundle (`exports/to_print/`)
+## 1. Stage a Print-Ready Bundle (`S:\prints\<project>\`)
 Whenever handing off a part or multi-part batch ready for the Bambu Lab X2D:
-1. Create a batch subfolder: `exports/to_print/<batch_name>/` (automatically git-ignored under `exports/*`).
-2. Copy (pure copies — duplicates are intentional so parallel sessions never collide) ONLY the exact `.step` files needed for this print, prefixed with quantities:
+1. Create/use the project subfolder on the `studio` share: **`S:\prints\<project>\`** on Windows (`smb://<unraid>/studio/prints/<project>/` on macOS, also browsable at `/library/prints/<project>/` in Studio). Only fall back to local `exports/to_print/<batch_name>/` when the `studio` share is not mounted.
+2. Copy (pure copies — duplicates are intentional so parallel sessions never collide) ONLY the exact `.step` (and optionally `.3mf`) files needed for this print, prefixed with quantities:
    - e.g. `1x_remote_controller_adapter.step`, `1x_controller_stand_connector.step`, `2x_kitchen_drawer_p4_flex_bin.step`
 3. Write a concise `PRINT_NOTES.txt` inside the folder covering:
    - Required vs. optional parts and estimated filament weight
    - Recommended settings (material, layer height, wall loops, infill, supports ON/OFF)
    - Brief assembly / hardware notes (e.g., rubber bumper pad size, clip/key orientation)
-4. Verify the folder contents with `ls -la exports/to_print/<batch_name>/` and include clickable `file://` links to the folder, `.step` files, and `PRINT_NOTES.txt` in your handoff message.
+4. Verify the folder contents and include clickable `file://` links to the folder, `.step` files, and `PRINT_NOTES.txt` in your handoff message.
+5. For unmerged work, also upload a live 3D draft preview to Studio with `uv run python tools/studio_preview.py models/<name>.py --url <studio-url>` (live URL in `S:\projects\studio\NOTES.md`).
 
 ---
 

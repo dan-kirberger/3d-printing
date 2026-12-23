@@ -42,6 +42,12 @@ Follow-ups (prints to do, ideas, bugs) are [GitHub issues](https://github.com/da
 
 ## Completed
 
+- [x] **4L Filament Drybox Hygrometer & Desiccant Sled (v2)** — [project handoff](docs/projects/drybox_hygrometer_sled.md)
+  - Zero-tape drop-in floor sled for 4L cereal-container filament dryboxes (`54.0 × 199.17 × 40.0 mm`, `27.75 cm³` / `~28–30 g` PLA, `0.05%` overhangs / zero supports, fits 4× per X2D plate):
+    - **Shared Parametric Config & Assembly Check** — [models/lib/drybox_sled.py](models/lib/drybox_sled.py) + [models/drybox_hygrometer_sled_assembly.py](models/drybox_hygrometer_sled_assembly.py) (`0.0000 mm³` digital clearance verified against measured `47 × 27 × 13.7 mm` hygrometer + drop-in path, `Ø 200 × 66.8 mm` Bambu spool resting at `Z = 0` straddling the ladder, and rear desiccant packet).
+    - **Drop-In Drybox Hygrometer Sled (v2)** — [models/drybox_hygrometer_sled.py](models/drybox_hygrometer_sled.py): `3°` taper-matched top-loading front hygrometer pocket (`48.4 × 14.8 mm` cavity, `39.0 mm` open-top window, `4.0 mm` bottom lip, open back + floor airflow slot), narrow `44 mm` flat middle ladder clearing side finger-grip indents & sitting between Bambu spool flanges, `46 mm` floor-beveled rear vented desiccant packet bay `~150 mm` opposite the sensor, and flat-on-bed `46 mm` compliant rear leaf spring.
+  - Printed and verified working great on Bambu Lab X2D; ready for batch printing (`S:\prints\drybox_hygrometer_sled\`).
+
 - [x] **Living Room Remote & Keyboard Stand** — [models/remote_keyboard_stand.py](models/remote_keyboard_stand.py) · [Google Drive Mockups & Renders](https://drive.google.com/drive/folders/1lbW_Iv4tQT0oyhVg6sNOEBJGIo51wgxm)
   - Option B v3 (`172.0 × 103.8 × 118.0 mm`, `~306 g` PLA): `10°` ergonomic backward lean, sleek `4.8 mm` sloped rear backrest with `45°` flared anti-tip heel, 4× `10.5 mm` corner rubber foot recesses.
   - Printed and verified on X2D; right-side `DOVETAIL_STD` channel is cross-compatible with the modular controller cradles above.
