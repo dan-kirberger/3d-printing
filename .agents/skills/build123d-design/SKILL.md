@@ -85,10 +85,11 @@ The simulator only answers questions the spec asks, and treats parts as rigid. A
 - **Be suspicious of `ignore_parts` and wide `FlexZone` boxes:** each one hides real clashes. Keep them minimal and explain why.
 
 ## 6. Handoff
-1. **Stage a print-ready bundle** in **`S:\prints\<project>\`** on the `studio` share (`smb://<unraid>/studio/prints/<project>/` on macOS; fall back to `exports/to_print/<batch_name>/` only when the share isn't mounted) containing pure copies of the exact `.step` (and optional `.3mf`) files to print right now (prefixed with quantities like `1x_<name>.step`, `2x_<name>.step`) plus a short `PRINT_NOTES.txt` (material, layer height, walls, infill, supports, optional parts). Duplicates are intentional so worktrees and parallel sessions stay cleanly separated.
-2. **Multi-plate assembly guide (`>= 3` plates):** Generate a color-coded labeled 2D+3D assembly diagram (`renders/<project>_assembly_guide.png`) showing piece labels, orientations, and connector/clip locations at a glance.
-3. Report the final dimensions, printability summary, and clickable links to:
-   - The print-ready staging folder (`S:\prints\<project>\`) and its `PRINT_NOTES.txt`
+1. **Stage a print-ready bundle** in **`S:\prints\<project>\`** on the `studio` share (`smb://<unraid>/studio/prints/<project>/` on macOS, `/library/prints/<project>/` in Studio; fall back to `exports/to_print/<batch_name>/` only when the share isn't mounted) containing pure copies of the exact `.step` (and optionally `.3mf`) files to print right now (prefixed with quantities like `1x_<name>.step`, `2x_<name>.step`) plus a short `PRINT_NOTES.txt` (material, layer height, walls, infill, supports, optional parts). Putting print-ready files on `S:\prints\` avoids digging into ephemeral git worktrees.
+2. **Upload a Studio 3D Draft Preview** (for unmerged branches/WIP iterations): run `uv run python tools/studio_preview.py models/<name>.py --url <studio-url>` (read `<studio-url>` from `S:\projects\studio\NOTES.md`; never write private URLs into git) so the user can inspect the model or assembly in Studio's browser 3D viewer (`#/preview/<slug>`).
+3. **Multi-plate assembly guide (`>= 3` plates):** Generate a color-coded labeled 2D+3D assembly diagram (`renders/<project>_assembly_guide.png`) showing piece labels, orientations, and connector/clip locations at a glance.
+4. Report the final dimensions, printability summary, and clickable links to:
+   - The Studio 3D draft preview link (when uploaded)
+   - The print-ready staging folder (`S:\prints\<project>\`) and its `.step` + `PRINT_NOTES.txt`
    - The parametric script (`models/<name>.py`)
-   - The exported `.step` file (`S:\prints\<project>\1x_<name>.step` / `exports/<name>.step`) for Bambu Studio
    - Offer to open it directly in Bambu Studio via the `bambu-x2d-slicing` skill.
