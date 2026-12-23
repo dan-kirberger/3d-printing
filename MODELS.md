@@ -42,6 +42,12 @@ Follow-ups (prints to do, ideas, bugs) are [GitHub issues](https://github.com/da
 
 ## Completed
 
+- [x] **Filament Container Label Cards & Holder** — [project handoff](docs/projects/filament_labels.md) · [models/lib/filament_labels.py](models/lib/filament_labels.py)
+  - Parametric slide-in dry-box label holders & matching beveled label cards (`52.57 × 16.0 × 2.70 mm`, `~1.0–1.5 g` each, `0.256 mm` flank clearance) with flush `0.60 mm` raised bold lettering inside the `42.62 × 12.40 mm` recessed pocket (`Z = 2.10 → 2.70 mm`) as a separate 2-color body; **printed & verified good on X2D**, staged in `S:\prints\filament_labels\`:
+    - **Slide-In Label Holder Frames (Flat & Curved Cereal-Box)** — [models/filament_label_holder.py](models/filament_label_holder.py) (`58.0 × 4.2 × 18.0 mm`, `0.0%` overhangs) & [models/filament_label_holder_curved.py](models/filament_label_holder_curved.py) (`58.0 × 5.89 × 18.0 mm`, `R = 250 mm` concave back saddle hugging 4L cereal drybox front wall, `0.0%` overhangs): flat slide-in slot, `1.2 mm` min back wall, `1.0 mm` bottom stop lip, `45°` retaining dovetail rails, `0.8 mm` top lead-in chamfer.
+    - **Complete 6-Card 2×3 Set Plate** — [models/filament_label_cards.py](models/filament_label_cards.py) (`111.14 × 60.0 × 2.7 mm`, `~7–9 g` total): all 6 cards grouped into 2 color bodies (`label_cards_base` + `label_cards_text`).
+    - **Individual Label Cards** — [models/filament_label_pla.py](models/filament_label_pla.py) (`PLA`), [models/filament_label_pla_metal.py](models/filament_label_pla_metal.py) (`PLA Metal`), [models/filament_label_pla_matte.py](models/filament_label_pla_matte.py) (`PLA Matte`), [models/filament_label_petg.py](models/filament_label_petg.py) (`PETG`), [models/filament_label_petg_matte.py](models/filament_label_petg_matte.py) (`PETG Matte`), and [models/filament_label_blank.py](models/filament_label_blank.py) (`Blank` — matches original `12.4 mm` tape recess).
+
 - [x] **Living Room Remote & Keyboard Stand** — [models/remote_keyboard_stand.py](models/remote_keyboard_stand.py) · [Google Drive Mockups & Renders](https://drive.google.com/drive/folders/1lbW_Iv4tQT0oyhVg6sNOEBJGIo51wgxm)
   - Option B v3 (`172.0 × 103.8 × 118.0 mm`, `~306 g` PLA): `10°` ergonomic backward lean, sleek `4.8 mm` sloped rear backrest with `45°` flared anti-tip heel, 4× `10.5 mm` corner rubber foot recesses.
   - Printed and verified on X2D; right-side `DOVETAIL_STD` channel is cross-compatible with the modular controller cradles above.

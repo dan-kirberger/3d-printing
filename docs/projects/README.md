@@ -10,6 +10,7 @@ One file per project: `docs/projects/<project>.md`. A new session with no chat h
 | GitHub issues (labelled by project) | To-dos, ideas, bugs, prints waiting to be done. *Next steps* links them |
 | PRs and commits | What changed and why |
 | `S:\projects\<project>\` (`studio` share) | Photos, measurements, private notes and anything else that can't go in a public repo |
+| `S:\prints\<project>\` (`studio` share) | Print-ready `.step`/`.3mf` bundles + `PRINT_NOTES.txt` (shared across Windows, MacBook, and Studio `/library`) |
 | Code comments | Why this specific number or shape |
 
 **When to write**

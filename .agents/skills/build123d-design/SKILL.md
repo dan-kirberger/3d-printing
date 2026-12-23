@@ -85,10 +85,10 @@ The simulator only answers questions the spec asks, and treats parts as rigid. A
 - **Be suspicious of `ignore_parts` and wide `FlexZone` boxes:** each one hides real clashes. Keep them minimal and explain why.
 
 ## 6. Handoff
-1. **Stage a print-ready bundle** in `exports/to_print/<batch_name>/` containing pure copies of the exact `.step` files to print right now (prefixed with quantities like `1x_<name>.step`, `2x_<name>.step`) plus a short `PRINT_NOTES.txt` (material, layer height, walls, infill, supports, optional parts). Duplicates are intentional and git-ignored so parallel sessions stay cleanly separated.
+1. **Stage a print-ready bundle** in **`S:\prints\<project>\`** on the `studio` share (`smb://<unraid>/studio/prints/<project>/` on macOS; fall back to `exports/to_print/<batch_name>/` only when the share isn't mounted) containing pure copies of the exact `.step` (and optional `.3mf`) files to print right now (prefixed with quantities like `1x_<name>.step`, `2x_<name>.step`) plus a short `PRINT_NOTES.txt` (material, layer height, walls, infill, supports, optional parts). Duplicates are intentional so worktrees and parallel sessions stay cleanly separated.
 2. **Multi-plate assembly guide (`>= 3` plates):** Generate a color-coded labeled 2D+3D assembly diagram (`renders/<project>_assembly_guide.png`) showing piece labels, orientations, and connector/clip locations at a glance.
 3. Report the final dimensions, printability summary, and clickable links to:
-   - The print-ready staging folder (`exports/to_print/<batch_name>/`) and its `PRINT_NOTES.txt`
+   - The print-ready staging folder (`S:\prints\<project>\`) and its `PRINT_NOTES.txt`
    - The parametric script (`models/<name>.py`)
-   - The exported `.step` file (`exports/<name>.step`) for Bambu Studio
+   - The exported `.step` file (`S:\prints\<project>\1x_<name>.step` / `exports/<name>.step`) for Bambu Studio
    - Offer to open it directly in Bambu Studio via the `bambu-x2d-slicing` skill.
