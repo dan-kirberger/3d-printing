@@ -798,3 +798,86 @@ def test_draft_previews_upload_view_3d_and_delete(browser_context, studio_server
     finally:
         page.close()
         httpx.delete(f"{base_url}/api/previews/e2e-draft", timeout=5.0)
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_print_queue_add_reorder_edit_and_undo(browser_context, studio_server, width):
+    """Browser E2E for the Queue tab, at laptop and phone width."""
+    base_url, app, _ = studio_server
+    fils = [
+        app.state.filaments.create({"material": "PLA", "color_name": name, "color_hex": hx})["id"]
+        for name, hx in (("Queue Red", "#C01010"), ("Queue White", "#FFFFFF"))
+    ]
+    page = browser_context.new_page()
+    page.set_viewport_size({"width": width, "height": 800})
+    errors: list[str] = []
+    page.on("pageerror", lambda err: errors.append(str(err)))
+    titles = page.locator(".q-row h3")
+
+    def stored() -> list[str]:
+        return [i["title"] for i in app.state.queue.items()]
+
+    def wait_stored(expected: list[str]) -> None:
+        deadline = time.monotonic() + 5
+        while stored() != expected and time.monotonic() < deadline:
+            page.wait_for_timeout(25)
+        assert stored() == expected
+
+    try:
+        # From a model page: the form opens with the model filled in
+        page.goto(f"{base_url}/#/m/mini_assembly", wait_until="domcontentloaded")
+        page.get_by_role("link", name="Add to queue").click()
+        page.locator("#q-dialog").wait_for(state="visible", timeout=10_000)
+        assert page.input_value("#q-title") == "mini assembly"
+        page.fill("#q-note", "Waiting for parts")
+        page.get_by_role("button", name="Queue Red PLA").click()
+        page.get_by_role("button", name="Queue White PLA").click()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.locator("#q-dialog [type=submit]").click()
+        page.locator(".q-row").wait_for(state="visible", timeout=5_000)
+        assert page.url.endswith("#/queue")
+        row = page.locator(".q-row").first.inner_text()
+        assert "Waiting for parts" in row and "Queue Red PLA" in row and "2nd nozzle" in row
+        assert [f["nozzle"] for f in app.state.queue.items()[0]["filaments"]] == ["main", "second"]
+
+        # Freeform jobs
+        for name in ("Benchy", "Hooks"):
+            page.locator("#q-add").click()
+            page.fill("#q-title", name)
+            page.locator("#q-dialog [type=submit]").click()
+            page.locator(".q-row", has_text=name).wait_for(state="visible", timeout=5_000)
+
+        # Drag the last one above the first, then nudge it down with the keyboard
+        grip = page.locator(".q-row", has_text="Hooks").locator(".q-grip").bounding_box()
+        top = page.locator(".q-row").first.bounding_box()
+        page.mouse.move(grip["x"] + 10, grip["y"] + 10)
+        page.mouse.down()
+        page.mouse.move(grip["x"] + 10, top["y"] + 40, steps=8)
+        page.mouse.move(grip["x"] + 10, top["y"] + 2, steps=4)
+        page.mouse.up()
+        assert titles.all_inner_texts() == ["Hooks", "mini assembly", "Benchy"]
+        wait_stored(["Hooks", "mini assembly", "Benchy"])
+        page.locator(".q-row", has_text="Hooks").locator(".q-grip").focus()
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("ArrowDown")  # focus stays on the grip
+        assert titles.all_inner_texts() == ["mini assembly", "Benchy", "Hooks"]
+        wait_stored(["mini assembly", "Benchy", "Hooks"])
+
+        # Edit, then remove and undo: it comes back in the same place
+        page.get_by_role("button", name="Edit Benchy").click()
+        page.fill("#q-title", "Benchy again")
+        page.locator("#q-dialog [type=submit]").click()
+        page.get_by_role("button", name="Remove Benchy again").click()
+        page.locator(".q-row", has_text="Benchy").wait_for(state="detached", timeout=5_000)
+        page.get_by_role("button", name="Undo").click()
+        page.locator(".q-row", has_text="Benchy again").wait_for(state="visible", timeout=5_000)
+        wait_stored(["mini assembly", "Benchy again", "Hooks"])
+
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert errors == []
+    finally:
+        page.close()
+        for item in app.state.queue.items():
+            app.state.queue.delete(item["id"])
+        for item_id in fils:
+            app.state.filaments.delete(item_id)

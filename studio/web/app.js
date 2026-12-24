@@ -1,6 +1,7 @@
 // Studio UI: hash router + views. No build step.
 import { renderFilaments } from './filaments.js';
 import { mountPrinterView, renderPrinterHeaderPill } from './printer.js';
+import { queueAddHref, renderQueue } from './queue.js';
 import { Viewer } from './viewer.js';
 
 const $view = document.getElementById('view');
@@ -206,7 +207,7 @@ function disposeViewer() {
 
 // ---- views --------------------------------------------------------------------
 
-async function viewProjects(seq) {
+async function viewProjects(seq, focusId) {
   await loadPreviews();
   if (seq !== routeSeq) return;
   const cat = state.catalog;
@@ -227,12 +228,13 @@ async function viewProjects(seq) {
     const docs = [...p.docs, ...Object.entries(cat.project_docs || {})
       .filter(([stem]) => p.models.some((s) => s.startsWith(stem)) || slugMatch(p, stem))
       .map(([, path]) => path)];
-    const links = [...new Set(docs)].map((d) => `<a href="${github(d)}" target="_blank" rel="noopener">${esc(d.replace(/^docs\//, ''))}</a>`).join('');
+    const links = [...new Set(docs)].map((d) => `<a href="${github(d)}" target="_blank" rel="noopener">${esc(d.replace(/^docs\//, ''))}</a>`).join('')
+      + `<a href="${queueAddHref('project', p.id)}">Add to queue</a>`;
     const tilesHtml = [...matchingDrafts.map((d) => draftTile(d)), ...ms.map((m) => tile(m))].join('');
-    return `<article class="project">
+    return `<article class="project" data-project="${esc(p.id)}">
       <div class="project-head"><h3>${esc(p.title)}</h3>${matchingDrafts.length ? '<span class="pill draft">DRAFT</span>' : ''}<span class="pill ${p.status}">${STATUS_LABEL[p.status]}</span></div>
       ${p.next_step ? `<p class="next">${esc(p.next_step)}</p>` : ''}
-      ${links ? `<div class="links">${links}</div>` : ''}
+      <div class="links">${links}</div>
       ${tilesHtml ? `<div class="tiles">${tilesHtml}</div>` : '<p class="small">No models yet.</p>'}
     </article>`;
   };
@@ -248,6 +250,7 @@ async function viewProjects(seq) {
   }
   $view.innerHTML = html;
   wireDraftDeletes($view, () => viewProjects(routeSeq));
+  if (focusId) $view.querySelector(`[data-project="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: 'center' });
 }
 
 function slugMatch(p, docStem) {
@@ -638,6 +641,7 @@ async function viewModel(name) {
     crumbsHtml: projects.map((p) => `<a href="#/">${esc(p.title)}</a>`).join(' · ') || '<a href="#/models">Models</a>',
     titleHtml: `<h1>${esc(pretty(m.name))}</h1>`,
     subHtml: `<div class="small"><a href="${github(m.path)}" target="_blank" rel="noopener">${esc(m.path)}</a>${lc ? ` · changed ${esc(ago(lc.date))}` : ''}</div>`,
+    extraTopHtml: `<div><a class="btn-link" href="${queueAddHref('model', name)}">Add to queue</a></div>`,
     extraBottomHtml: lc ? `<section><h4>Last change</h4><p class="small">${esc(lc.subject)}<br><code>${esc(lc.commit.slice(0, 7))}</code> · ${esc(new Date(lc.date).toLocaleString())}</p></section>` : '',
   });
 }
@@ -929,18 +933,26 @@ function route() {
   const segs = pathPart.split('/').filter(Boolean).map(decodeURIComponent);
   const nav = segs[0] === 'models' || segs[0] === 'm' || segs[0] === 'preview'
     ? 'models'
-    : segs[0] === 'filaments'
-      ? 'filaments'
-      : segs[0] === 'printer'
-        ? 'printer'
-        : segs[0] === 'library' || segs[0] === 'file'
-          ? 'library'
-          : 'projects';
+    : segs[0] === 'library' || segs[0] === 'file'
+      ? 'library'
+      : ['queue', 'filaments', 'printer'].includes(segs[0])
+        ? segs[0]
+        : 'projects';
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === nav));
   window.scrollTo(0, 0);
   if (segs[0] === 'preview' && segs[1]) return viewPreview(segs[1], seq);
   if (segs[0] === 'm' && segs[1]) return viewModel(segs[1]);
   if (segs[0] === 'models') return viewModels(params, seq);
+  if (segs[0] === 'queue') {
+    return renderQueue($view, params, {
+      api,
+      pretty,
+      catalog: state.catalog,
+      thumbUrl: (m) => (m.files?.thumb ? bundleUrl(m, m.files.thumb) : ''),
+      fileUrl: libUrl,
+      isCurrent: () => seq === routeSeq,
+    });
+  }
   if (segs[0] === 'filaments') {
     state.printerView = renderFilaments($view, params, () => state.printer);
     return;
@@ -956,7 +968,7 @@ function route() {
   }
   if (segs[0] === 'library') return viewLibrary(segs.slice(1).join('/'));
   if (segs[0] === 'file') return viewFile(segs.slice(1).join('/'));
-  return viewProjects(seq);
+  return viewProjects(seq, params.get('p'));
 }
 
 window.addEventListener('hashchange', route);
