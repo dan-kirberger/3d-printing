@@ -874,6 +874,9 @@ def test_print_queue_add_reorder_edit_and_undo(browser_context, studio_server, w
         wait_stored(["mini assembly", "Benchy again", "Hooks"])
 
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        # Fonts differ by device, so the tabs must also fit when their text is much wider
+        page.add_style_tag(content=".top nav a { letter-spacing: 2px; }")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert errors == []
     finally:
         page.close()
