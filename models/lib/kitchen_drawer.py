@@ -92,7 +92,7 @@ class DrawerSpec:
     splice_key_head_half: float = 2.8  # Half-width at flared end (5.6 mm total head)
     splice_key_reach: float = 5.0      # Reach from mating plane into each half (10 mm span)
 
-    # Key measured utensil specs (from Google Sheet)
+    # Key measured utensil specs
     can_opener_lane_w: float = 64.0   # Fits 57.2 mm wide OXO opener cleanly
     pizza_wheel_dia: float = 90.0
     pizza_handle_w: float = 30.0

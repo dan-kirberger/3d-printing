@@ -9,8 +9,8 @@ One file per project: `docs/projects/<project>.md`. A new session with no chat h
 | `MODELS.md` | One-line status and current dimensions |
 | GitHub issues (labelled by project) | To-dos, ideas, bugs, prints waiting to be done. *Next steps* links them |
 | PRs and commits | What changed and why |
-| `S:\projects\<project>\` (`studio` share) | Photos, measurements, private notes and anything else that can't go in a public repo |
-| `S:\prints\<project>\` (`studio` share) | Print-ready `.step`/`.3mf` bundles + `PRINT_NOTES.txt` (also reachable at `/library/prints/<project>/` in Studio) |
+| `<library>/projects/<project>/` (Studio library) | Photos, measurements, mockups, renders, private notes, and anything else that can't go in a public repo |
+| `<library>/prints/<project>/` (Studio library) | Print-ready `.step`/`.3mf` bundles + `PRINT_NOTES.txt` (also reachable at `/library/prints/<project>/` in Studio) |
 | Code comments | Why this specific number or shape |
 
 **When to write**
@@ -25,7 +25,7 @@ One file per project: `docs/projects/<project>.md`. A new session with no chat h
 - Give exact paths, commands, and expected results.
 - Newest version first. Keep each entry to a few bullets.
 - When a lesson applies to more than one project, also move it into `AGENTS.md` or the matching skill.
-- This repo is public. Keep private names, images, and credentials out of files, commits, issues, and PRs. If a project has personalizations, add a note near the top pointing to the project's folder on the `studio` share (`S:\projects\<project>\` on Windows, `smb://<unraid>/studio` on the MacBook; older projects may still use `D:\t3\shared\`), without naming what is there.
+- This repo is public. Keep private names, images, and credentials out of files, commits, issues, and PRs. If a project has personalizations, add a note near the top pointing to the project's Studio library folder (`<library>/projects/<project>/`), without naming what is there or hardcoding personal drive/network paths.
 
 ## Template
 

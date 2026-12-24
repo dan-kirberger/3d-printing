@@ -4,8 +4,8 @@ description: >-
   Use this skill when starting a custom-fitted 3D-printed organizer, mount,
   stand, or multi-plate storage project (drawers, Wall Control garage bins,
   charging stands) — covers visual layout mockups before measuring, local-first
-  Google Sheet measurement intake, skeleton fit-tests, and labeled multi-plate
-  assembly handoffs.
+  measurement sheet intake in the Studio library, skeleton fit-tests, and
+  labeled multi-plate assembly handoffs.
 ---
 
 # Custom-Fit 3D Print Intake & Prototyping Workflow
@@ -28,12 +28,11 @@ Don't ask the user to measure 15 objects before they've picked a layout!
    - **1–2 Photorealistic Concept Renders** (`image-generator` subagent) showing the top options in context (matching wood/wall/desk environment and filament color) so the user can react intuitively.
 3. Converge on the winning layout and drop any unwanted items/features *before* creating the measurement form.
 
-## Phase 3 — Local-First Google Sheet Measurement Intake (Minimal Prompts)
-Once the layout direction is chosen, generate a clean, effortless measurement sheet saved in the project's subfolder under the user's **3D Printing** Google Drive folder (`1aJKtAWvQf212QndIWwLCGoR3UPNwtd_T`).
+## Phase 3 — Local-First Measurement Intake (`<library>/projects/<project>/`)
+Once the layout direction is chosen, generate a clean, effortless measurement sheet and save it in the project's Studio library folder (`<library>/projects/<project>/measurements.xlsx` or `measurements.md`/`.csv` if the user prefers plain text).
 
-### Why Local-First (`.xlsx` → Single Upload)?
-Building and formatting a spreadsheet via repeated `gsheets mutate` calls triggers many individual permission prompts. Instead:
-1. **Build the formatted `.xlsx` locally in scratch** using Python (`openpyxl` if installed in `.venv`, or a lightweight pure-stdlib XML/ZIP `.xlsx` generator — runs 100% offline inside the sandbox with zero Drive/Sheets mutation prompts):
+### Building the Measurement Sheet
+1. **Generate a formatted `.xlsx` locally** using Python (`openpyxl` if installed in `.venv`, or a lightweight pure-stdlib XML/ZIP `.xlsx` generator — runs 100% offline):
    - **Title banner + frozen header rows** (`Rows 1–3`)
    - **Clear sections** mapped to each printed zone/plate
    - **Color-coded Priority column** (`Required` / `Helpful` / `Optional`)
@@ -44,14 +43,8 @@ Building and formatting a spreadsheet via repeated `gsheets mutate` calls trigge
      - Electronics / chargers: *device size with case* **AND** *cable exit / connector bend clearance*
    - **Preferences section** at the bottom with dropdown validation (slot counts, orientation choices, filament/material) — keep non-dimensional counts/choices out of the `in → mm` formula column!
    - **Generous column widths & row heights** (e.g., `30+ px` rows, wide description/input columns) so wrapped text never clips.
-2. **Upload in ONE command** as a native Google Sheet:
-   ```bash
-   gdrive mutate upload /path/to/measurements.xlsx --mime-type "application/vnd.google-apps.spreadsheet" --parent <PROJECT_FOLDER_ID>
-   ```
-   *(If the project subfolder doesn't exist yet, create it once with `gdrive mutate mkdir "<Project Name>" --parent 1aJKtAWvQf212QndIWwLCGoR3UPNwtd_T`, or upload directly to `1aJKtAWvQf212QndIWwLCGoR3UPNwtd_T` if the user wants minimum prompts.)*
-3. **Verify visually (`readonly`, zero prompts):** Export page 1 via `gsheets readonly export <ID> <scratch>/preview.pdf --format pdf` (or `gdrive readonly export`) and inspect with `read_file` to confirm zero clipped lines or formula errors.
-4. **Read back filled values (`readonly`, zero prompts):** When the user says they filled it in, read with `gsheets readonly read-all <ID> --json` (or `gdrive readonly export <ID> <scratch>/sheet.csv --format csv`).
-5. **Link the Sheet & Drive folder in `MODELS.md`** so future sessions can always find them immediately.
+2. **Save into the Studio library:** place the sheet in `<library>/projects/<project>/` (and optionally record its relative path in `docs/projects/<project>.md`).
+3. **Read back filled values:** when the user says they filled it in, read the `.xlsx` / `.csv` / `.md` directly from `<library>/projects/<project>/` (or via Studio's `read_library_file` MCP tool for text/CSV files).
 
 ## Phase 4 — Fit-Test First → Full Parametric Suite → Labeled Assembly Handoff
 1. **Shared Parametric Config (`models/lib/<project>.py`):** Put every measured dimension, clearance, wall thickness, and seam coordinate in one frozen dataclass so revisions propagate cleanly across all plates.
@@ -66,4 +59,4 @@ Building and formatting a spreadsheet via repeated `gsheets mutate` calls trigge
 6. **Labeled Multi-Plate Assembly Guide (`>= 3` plates):**
    - Generate a 2-panel color-coded PNG (`renders/<project>_assembly_guide.png`): **Top-Down Labeled Seam & Clip Map** + **Slightly Exploded 3D Isometric CAD Preview** rendered directly from the real models, with every part (`P1`–`Pn`), clip, and key clearly labeled.
 7. **Stage Print-Ready Bundle:**
-   - Copy the exact `.step` (and optionally `.3mf`) files needed right now into **`S:\prints\<project>\`** (fallback `exports/to_print/<batch_name>/` if the `studio` share isn't mounted) with quantity prefixes (`1x_`, `2x_`) + `PRINT_NOTES.txt` (settings, quantities, recommended print order), upload a Studio draft preview (`tools/studio_preview.py`), and update `MODELS.md`.
+   - Copy the exact `.step` (and optionally `.3mf`) files needed right now into **`<library>/prints/<project>/`** (fallback `exports/to_print/<batch_name>/` if no Studio library directory is mounted/configured) with quantity prefixes (`1x_`, `2x_`) + `PRINT_NOTES.txt` (settings, quantities, recommended print order), upload a Studio draft preview (`tools/studio_preview.py`), and update `MODELS.md`.

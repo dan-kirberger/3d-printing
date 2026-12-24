@@ -2,9 +2,7 @@
 
 Modular, **100% solder-free** wearable turn-signal belt gadget powered by **CircuitPython** on an **Adafruit RP2040 Prop-Maker Feather**, with custom **Bambu Lab X2D** 3D-printed enclosures.
 
-- **Google Drive Project Folder (Mockups & Shopping List):** [Belt Turn Signals (Google Drive)](https://drive.google.com/drive/folders/1OM_W4wFKxd9l1xcx6sBwYrSwVR7Hok2_)
-- **Formal Shopping List (Google Doc):** [Belt Turn Signals — Shopping List](https://docs.google.com/document/d/105Yl49WWmSftKZVq24RxR7ylrOwSwmo91eyu2KpexBo/edit)
-- **Local Sourcing & Buying Tips (Google Doc):** [Electronics & Maker Parts — Shopping Tips (Twin Cities, MN)](https://docs.google.com/document/d/1XVQOacwx3FaJjv3ykrm936NIoXHmQX8KGiHLlLKUMxo/edit)
+- **Project Assets (Mockups & Shopping List):** `<library>/projects/belt_turn_signals/` (Studio library)
 - **Firmware folder:** [`firmware/belt_turn_signals/`](../firmware/belt_turn_signals/)
 - **Companion CAD models (planned):** `models/belt_turn_signals_*.py`
 - **Status:** `[ ]` Ordering parts → bench bring-up → parametric CAD & fit-test
@@ -61,7 +59,7 @@ flowchart LR
 
 ## 3. Build Roadmap
 
-1. **Order Parts** via the [Belt Turn Signals — Shopping List (Google Doc)](https://docs.google.com/document/d/105Yl49WWmSftKZVq24RxR7ylrOwSwmo91eyu2KpexBo/edit).
+1. **Order Parts** from the BOM / shopping list in `<library>/projects/belt_turn_signals/`.
 2. **Desk Bench-Test (Before CAD):**
    - Flash CircuitPython onto `PID 5768` via `uv run python tools/flash_circuitpython.py deploy firmware/belt_turn_signals --auto-flash`.
    - Pair the 433 MHz keyfob to `RX480E-4` in **Momentary mode**.

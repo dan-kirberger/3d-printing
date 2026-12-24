@@ -1,7 +1,7 @@
 # 3D Print Design Backlog & Model Index
 
 Tracked list of parametric CAD models to design and print on the **Bambu Lab X2D**.
-Concept mockups, 6-view renders, and optional binary exports are archived in Google Drive: **[3D Printing (Google Drive)](https://drive.google.com/drive/folders/1aJKtAWvQf212QndIWwLCGoR3UPNwtd_T)**.
+Concept mockups, 6-view renders, photos, measurements, and print-ready exports live in the external Studio library directory (`<library>/projects/<project>/` and `<library>/prints/<project>/`).
 
 Status legend: `[ ]` planned · `[/]` in progress · `[x]` designed & verified
 
@@ -43,7 +43,7 @@ Follow-ups (prints to do, ideas, bugs) are [GitHub issues](https://github.com/da
 ## Completed
 
 - [x] **Filament Container Label Cards & Holder** — [project handoff](docs/projects/filament_labels.md) · [models/lib/filament_labels.py](models/lib/filament_labels.py)
-  - Parametric slide-in dry-box label holders & matching beveled label cards (`52.57 × 16.0 × 2.70 mm`, `~1.0–1.5 g` each, `0.256 mm` flank clearance) with flush `0.60 mm` raised bold lettering inside the `42.62 × 12.40 mm` recessed pocket (`Z = 2.10 → 2.70 mm`) as a separate 2-color body; **printed & verified good on X2D**, staged in `S:\prints\filament_labels\`:
+  - Parametric slide-in dry-box label holders & matching beveled label cards (`52.57 × 16.0 × 2.70 mm`, `~1.0–1.5 g` each, `0.256 mm` flank clearance) with flush `0.60 mm` raised bold lettering inside the `42.62 × 12.40 mm` recessed pocket (`Z = 2.10 → 2.70 mm`) as a separate 2-color body; **printed & verified good on X2D**, staged in `<library>/prints/filament_labels/`:
     - **Slide-In Label Holder Frames (Flat & Curved Cereal-Box)** — [models/filament_label_holder.py](models/filament_label_holder.py) (`58.0 × 4.2 × 18.0 mm`, `0.0%` overhangs) & [models/filament_label_holder_curved.py](models/filament_label_holder_curved.py) (`58.0 × 5.89 × 18.0 mm`, `R = 250 mm` concave back saddle hugging 4L cereal drybox front wall, `0.0%` overhangs): flat slide-in slot, `1.2 mm` min back wall, `1.0 mm` bottom stop lip, `45°` retaining dovetail rails, `0.8 mm` top lead-in chamfer.
     - **Complete 6-Card 2×3 Set Plate** — [models/filament_label_cards.py](models/filament_label_cards.py) (`111.14 × 60.0 × 2.7 mm`, `~7–9 g` total): all 6 cards grouped into 2 color bodies (`label_cards_base` + `label_cards_text`).
     - **Individual Label Cards** — [models/filament_label_pla.py](models/filament_label_pla.py) (`PLA`), [models/filament_label_pla_metal.py](models/filament_label_pla_metal.py) (`PLA Metal`), [models/filament_label_pla_matte.py](models/filament_label_pla_matte.py) (`PLA Matte`), [models/filament_label_petg.py](models/filament_label_petg.py) (`PETG`), [models/filament_label_petg_matte.py](models/filament_label_petg_matte.py) (`PETG Matte`), and [models/filament_label_blank.py](models/filament_label_blank.py) (`Blank` — matches original `12.4 mm` tape recess).
@@ -52,9 +52,9 @@ Follow-ups (prints to do, ideas, bugs) are [GitHub issues](https://github.com/da
   - Zero-tape drop-in floor sled for 4L cereal-container filament dryboxes (`54.0 × 199.17 × 40.0 mm`, `27.75 cm³` / `~28–30 g` PLA, `0.05%` overhangs / zero supports, fits 4× per X2D plate):
     - **Shared Parametric Config & Assembly Check** — [models/lib/drybox_sled.py](models/lib/drybox_sled.py) + [models/drybox_hygrometer_sled_assembly.py](models/drybox_hygrometer_sled_assembly.py) (`0.0000 mm³` digital clearance verified against measured `47 × 27 × 13.7 mm` hygrometer + drop-in path, `Ø 200 × 66.8 mm` Bambu spool resting at `Z = 0` straddling the ladder, and rear desiccant packet).
     - **Drop-In Drybox Hygrometer Sled (v2)** — [models/drybox_hygrometer_sled.py](models/drybox_hygrometer_sled.py): `3°` taper-matched top-loading front hygrometer pocket (`48.4 × 14.8 mm` cavity, `39.0 mm` open-top window, `4.0 mm` bottom lip, open back + floor airflow slot), narrow `44 mm` flat middle ladder clearing side finger-grip indents & sitting between Bambu spool flanges, `46 mm` floor-beveled rear vented desiccant packet bay `~150 mm` opposite the sensor, and flat-on-bed `46 mm` compliant rear leaf spring.
-  - Printed and verified working great on Bambu Lab X2D; ready for batch printing (`S:\prints\drybox_hygrometer_sled\`).
+  - Printed and verified working great on Bambu Lab X2D; ready for batch printing (`<library>/prints/drybox_hygrometer_sled/`).
 
-- [x] **Living Room Remote & Keyboard Stand** — [models/remote_keyboard_stand.py](models/remote_keyboard_stand.py) · [Google Drive Mockups & Renders](https://drive.google.com/drive/folders/1lbW_Iv4tQT0oyhVg6sNOEBJGIo51wgxm)
+- [x] **Living Room Remote & Keyboard Stand** — [models/remote_keyboard_stand.py](models/remote_keyboard_stand.py)
   - Option B v3 (`172.0 × 103.8 × 118.0 mm`, `~306 g` PLA): `10°` ergonomic backward lean, sleek `4.8 mm` sloped rear backrest with `45°` flared anti-tip heel, 4× `10.5 mm` corner rubber foot recesses.
   - Printed and verified on X2D; right-side `DOVETAIL_STD` channel is cross-compatible with the modular controller cradles above.
   - **90° Right-Angle Controller Side-Wing Adapter** — [models/remote_controller_adapter.py](models/remote_controller_adapter.py) (`116.0 × 97.2 × 48.0 mm`, `~71 g` PLA, `0.0%` structural overhangs): Locks flush to the right-side dovetail via 1× [controller_stand_connector.py](models/controller_stand_connector.py) bowtie key and rotates any `DOVETAIL_STD` cradle (`models/controller_cradle_modern.py` or future Steam Controller cradle) 90° forward beside the remotes with `~20 mm` air gap clear of the K400 Plus keyboard.
@@ -69,7 +69,7 @@ Follow-ups (prints to do, ideas, bugs) are [GitHub issues](https://github.com/da
   - Wall Control CAD foundation ready: [models/lib/wall_control.py](models/lib/wall_control.py) (`WALL_CONTROL_STD`), [models/wall_control_base_plate.py](models/wall_control_base_plate.py) (`39.5 × 35.0 × 3.0 mm`, exact `3490.6 mm³` match), and system/strength notes in [docs/wall_control_system.md](docs/wall_control_system.md).
   - *Status / Next step*: Starter Wall Control pack test-printed in PLA; waiting on **PETG** filament for garage-grade prints (`4` wall loops, `20–25% gyroid`), then flesh out specific Wall Control, battery, and large-tool designs in [docs/garage_ideas.md](docs/garage_ideas.md).
 
-- [x] **Kitchen Silverware & Utensil Drawer Organizer (Option C v2)** · [Measurements Sheet](https://docs.google.com/spreadsheets/d/1FbLWH6sGfoQ0yoalPNt-32uEPUfU3__y8AeANYDKvVQ/edit) · [Google Drive Folder](https://drive.google.com/drive/folders/1Ziypg_oSEI3jfe4vhz-AYZq4DlHgqUXg)
+- [x] **Kitchen Silverware & Utensil Drawer Organizer (Option C v2)**
   - Custom wall-to-wall interlocking organizer (`353.0 × 530.0 × 52–62 mm` assembled inside `14" × 21" × 4"` drawer; `~676 g` total est. PLA — fits easily on one 1 kg spool, `0.0%` overhangs across all 8 printable models, all verified watertight & zero-overlap):
     - **Shared Parametric Library** — [models/lib/kitchen_drawer.py](models/lib/kitchen_drawer.py) + full assembly reference [models/kitchen_drawer_assembly.py](models/kitchen_drawer_assembly.py).
     - **P1 Front-Left 4-Bay Flatware** — [models/kitchen_drawer_p1_flatware.py](models/kitchen_drawer_p1_flatware.py) (`242.0 × 238.0 × 52.0 mm`, `~158 g` PLA, X2D single-nozzle): 4 equal `57.8 × 233.2 mm` bays (`<= 9"` knives, `40 mm` heads) with scooped crumb-free floors.

@@ -55,7 +55,7 @@ The container runs as root, like gifslop. Files it writes to the share are hande
 
 ```bash
 uv run python -m studio                         # http://localhost:8790, builds this checkout into .cache/studio/
-STUDIO_LIBRARY=S:/ uv run python -m studio      # with the mapped studio share as the library
+STUDIO_LIBRARY=/path/to/library uv run python -m studio  # with an external library directory
 uv run python tools/studio_export.py            # just the build (all models; cached ones are skipped)
 uv run python tools/studio_export.py llm_deck_body --force
 STUDIO_URL=http://localhost:8790 uv run python tools/studio_preview.py models/desk_cable_clip.py --notes "WIP fit check"
