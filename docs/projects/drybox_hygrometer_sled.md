@@ -3,10 +3,10 @@
 Zero-tape drop-in floor sled for 4L cereal-container filament dryboxes: mounts a rectangular mini hygrometer flush behind the narrow clear front wall and holds desiccant packets in a vented rear bay on the opposite side of the Bambu Lab 1 kg spool.
 
 ## Start here
-**As of 2026-12-23:** v2 (`54.0 × 199.17 × 40.0 mm`, `27.75 cm³` / `~28–30 g` PLA, `0.05%` overhangs, `0.0000 mm³` digital clearance) is **printed and verified working great** in a 4L cereal drybox with a rectangular mini hygrometer, Bambu Lab 1 kg spool, and rear desiccant packet. Ready for batch printing (`4×` sleds per X2D build plate) from `S:\prints\drybox_hygrometer_sled\`.
+**As of 2026-12-23:** v2 (`54.0 × 199.17 × 40.0 mm`, `27.75 cm³` / `~28–30 g` PLA, `0.05%` overhangs, `0.0000 mm³` digital clearance) is **printed and verified working great** in a 4L cereal drybox with a rectangular mini hygrometer, Bambu Lab 1 kg spool, and rear desiccant packet. Ready for batch printing (`4×` sleds per X2D build plate) from `<library>/prints/drybox_hygrometer_sled/`.
 
 **Next steps, in order**
-1. Batch-print as many sleds as needed for remaining 4L dryboxes (`4×` per X2D plate from `S:\prints\drybox_hygrometer_sled\1x_drybox_hygrometer_sled_v2.step`).
+1. Batch-print as many sleds as needed for remaining 4L dryboxes (`4×` per X2D plate from `<library>/prints/drybox_hygrometer_sled/1x_drybox_hygrometer_sled_v2.step`).
 2. Tracked tooling follow-up (separate scope): [#60](https://github.com/dan-kirberger/3d-printing/issues/60) — headless Bambu Studio CLI slicing / shell-aware weight estimates in `tools/inspect_part.py`.
 
 **What works today**
@@ -20,7 +20,7 @@ Zero-tape drop-in floor sled for 4L cereal-container filament dryboxes: mounts a
 | Shared parametric dimensions | `models/lib/drybox_sled.py` |
 | Printable sled CAD model (v2) | `models/drybox_hygrometer_sled.py` |
 | Digital assembly & clearance checker | `models/drybox_hygrometer_sled_assembly.py` |
-| Staged v2 fit-test print bundle | `S:\prints\drybox_hygrometer_sled\` |
+| Staged v2 fit-test print bundle | `<library>/prints/drybox_hygrometer_sled/` |
 
 ```powershell
 uv run python tools/inspect_part.py models/drybox_hygrometer_sled.py
@@ -40,7 +40,7 @@ Expected: `Watertight=YES`, `X2D Fit: Single-Nozzle=YES | Dual-Nozzle=YES`, `War
   - Increased front bezel retention (`48.4 × 14.8 mm` pocket, `39.0 mm` LCD window, `4.0 mm` bottom lip, `34.0 mm` rear cutout).
   - Shortened rigid length `192 → 190 mm` and redesigned rear leaf spring (`46 mm` total span, `0.9 mm` arms, dead-flat on `Z = 0` with no bottom chamfer).
   - Cut solid volume ~34% (`42.02 → 27.75 cm³`, `~28–30 g` real PLA est.); now fits 4× sleds per X2D plate.
-- **Result:** Watertight, `54.0 × 199.17 × 40.0 mm`, `0.05%` overhangs, all 9 digital assembly checks `0.0000 mm³`. **Printed on Bambu Lab X2D and verified working great.** Staged in `S:\prints\drybox_hygrometer_sled\`.
+- **Result:** Watertight, `54.0 × 199.17 × 40.0 mm`, `0.05%` overhangs, all 9 digital assembly checks `0.0000 mm³`. **Printed on Bambu Lab X2D and verified working great.** Staged in `<library>/prints/drybox_hygrometer_sled/`.
 
 ### v1 — 2026-12-22 — printed
 - **Why:** Initial zero-tape prototype combining bottom-front `3°` hygrometer pocket, twin `66 mm` floor rails with raised `12 mm` spool cradle humps, `62 mm` rear vented desiccant bay, and `58 mm` rear leaf spring.

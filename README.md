@@ -62,7 +62,7 @@ Downloaded `.uf2` images and CircuitPython library bundles are cached locally in
 │   ├── bambu-x2d-slicing/SKILL.md                  # Bambu Studio & X2D dual-nozzle slicing skill
 │   ├── custom-fit-workflow/SKILL.md                # Layout mockups, measurement intake & fit-tests
 │   ├── microcontroller-gadgets/SKILL.md            # RP2040, CircuitPython, macOS USB HID & case co-design
-│   └── workspace-publish/SKILL.md                  # Print staging, Google Drive archiving & safe Git publish
+│   └── workspace-publish/SKILL.md                  # Print staging, Studio library archiving & safe Git publish
 ├── studio/                                         # Web app (Unraid + Tailscale): 3D model browser, checks, library share
 ├── models/                                         # Parametric build123d CAD scripts & shared lib/
 ├── tests/                                          # Pytest unit, CAD integration & assembly regression suites
@@ -103,7 +103,7 @@ uv run python tools/fetch_cad_part.py --list
 ```
 
 ### Keeping GitHub Lightweight
-`exports/`, `renders/`, `import/`, and `.cache/` are git-ignored so GitHub stays fast and clean with source code, parametric CAD scripts, firmware, tooling, and skills. Visual renders, mockups, and milestone exports are archived in Google Drive.
+`exports/`, `renders/`, `import/`, and `.cache/` are git-ignored so GitHub stays fast and clean with source code, parametric CAD scripts, firmware, tooling, and skills. Visual renders, mockups, measurements, and milestone exports live in the external Studio library directory (`STUDIO_LIBRARY`).
 
 ### Secret scanning (gitleaks)
 
