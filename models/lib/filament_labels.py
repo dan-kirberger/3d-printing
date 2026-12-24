@@ -87,7 +87,7 @@ FONT_PATH = str(
 )
 TEXT_HEIGHT_MM = RECESS_DEPTH_MM  # 0.60 mm (3 layers @ 0.20 mm, flush with rim)
 FONT_SIZE_SHORT_MM = 8.5  # Single-word labels ("PLA", "PETG")
-FONT_SIZE_LONG_MM = 6.0  # Two-word labels ("PLA Metal", "PLA Matte", "PETG Matte")
+FONT_SIZE_LONG_MM = 6.0  # Two-word labels ("PLA Metal", "PLA Matte", "PLA Wood", "PETG Matte")
 
 # Preview / Bambu Studio multi-body colors
 COLOR_CARD_BASE = Color(0.18, 0.20, 0.23)  # Matte Charcoal
@@ -110,6 +110,7 @@ LABEL_CARDS: tuple[LabelCardSpec, ...] = (
     LabelCardSpec(slug="pla", text="PLA", font_size=FONT_SIZE_SHORT_MM),
     LabelCardSpec(slug="pla_metal", text="PLA Metal", font_size=FONT_SIZE_LONG_MM),
     LabelCardSpec(slug="pla_matte", text="PLA Matte", font_size=FONT_SIZE_LONG_MM),
+    LabelCardSpec(slug="pla_wood", text="PLA Wood", font_size=FONT_SIZE_LONG_MM),
     LabelCardSpec(slug="petg", text="PETG", font_size=FONT_SIZE_SHORT_MM),
     LabelCardSpec(slug="petg_matte", text="PETG Matte", font_size=FONT_SIZE_LONG_MM),
     LabelCardSpec(slug="blank", text=None, font_size=FONT_SIZE_SHORT_MM),
