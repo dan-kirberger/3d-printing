@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Str
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from studio import filaments, library, previews
+from studio import filaments, library, previews, print_queue
 from studio.builder import Builder
 from studio.config import Settings, load
 from studio.mcp import mount_mcp
@@ -82,6 +82,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
     builder = Builder(s)
     filament_store = filaments.FilamentStore(s.data, s.library)
     preview_store = previews.PreviewStore(s.previews)
+    queue_store = print_queue.QueueStore(s.data, s.library)
     printer_monitor = PrinterMonitor(s, filament_store)
 
     @asynccontextmanager
@@ -100,6 +101,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
     app.state.builder = builder
     app.state.filaments = filament_store
     app.state.previews = preview_store
+    app.state.queue = queue_store
     app.state.printer = printer_monitor
 
     # ---- app + model bundles --------------------------------------------------
@@ -112,6 +114,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
     s.out.mkdir(parents=True, exist_ok=True)
     app.mount("/bundle", StaticFiles(directory=s.out), name="bundle")
     app.include_router(previews.make_router(preview_store, who))
+    app.include_router(print_queue.make_router(queue_store))
 
     @app.get("/api/info")
     def info(request: Request) -> dict:
