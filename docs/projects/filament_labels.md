@@ -3,10 +3,10 @@
 Parametric slide-in label cards (`52.57 × 16.0 × 2.70 mm`) and matching beveled dry-box label holder frame (`58.0 × 4.2 × 18.0 mm`), with bold dual-nozzle / embossed lettering for each filament type plus a blank card.
 
 ## Start here
-**As of 2026-12-23:** v1.1 printed and verified good on the Bambu Lab X2D (curved-back cereal-drybox holder `R = 250 mm` + slide-in label cards). All 9 models are staged in `S:\prints\filament_labels\`.
+**As of 2026-12-23:** v1.1 printed and verified good on the Bambu Lab X2D (curved-back cereal-drybox holder `R = 250 mm` + slide-in label cards). All 9 models are staged in `<library>/prints/filament_labels/`.
 
 **Next steps, in order**
-1. Print additional copies of any label cards/holders needed as new spools or dryboxes are added (`S:\prints\filament_labels\`).
+1. Print additional copies of any label cards/holders needed as new spools or dryboxes are added (`<library>/prints/filament_labels/`).
 2. Add future filament types (`ABS`, `ASA`, `TPU`, `PETG HF`, `PLA Silk`, etc.) to `LABEL_CARDS` in `models/lib/filament_labels.py` as needed.
 
 **What works today**
@@ -23,8 +23,8 @@ Parametric slide-in label cards (`52.57 × 16.0 × 2.70 mm`) and matching bevele
 | Slide-in label holder frame (curved cereal box) | `models/filament_label_holder_curved.py` |
 | Full 6-card 2×3 plate | `models/filament_label_cards.py` |
 | Individual cards | `models/filament_label_{pla,pla_metal,pla_matte,petg,petg_matte,blank}.py` |
-| Print-ready staging folder | `S:\prints\filament_labels\` (`studio` share) |
-| Reference holder/card STLs | `studio` share (`S:\inbox\label holders\` on Windows) |
+| Print-ready staging folder | `<library>/prints/filament_labels/` (Studio library) |
+| Reference holder/card STLs | `<library>/inbox/label holders/` (Studio library) |
 
 Rebuild and inspect all models:
 ```powershell
@@ -49,11 +49,11 @@ Expected result: all 9 models watertight (`Watertight=YES | Winding=OK`), X2D Si
 ### v1.1 — 2026-12-23 — printed
 - **Why:** Test-fitting the flat holder against the curved front face of the 4L cereal filament drybox showed a `~5.5 mm` air gap on the unattached end when pressed flush on the opposite end.
 - **Changed:** Added `back_curve_radius_mm` support to `build_label_holder()` and created `models/filament_label_holder_curved.py` (`CURVED_HOLDER_RADIUS_MM = 250.0 mm`, derived from the `5.5 mm` end-gap measurement + photo reflection arc fit → `1.69 mm` symmetric sagitta across `58 mm`, sweeping from `4.20 mm` center depth to `5.89 mm` at the left/right edges while keeping the front card slot 100% flat).
-- **Result:** Watertight, `0.0%` overhangs, `0.000 mm³` interference with both seated card/text and phantom `R = 250 mm` container cylinder; staged in `S:\prints\filament_labels\`; **printed & verified good** on the Bambu Lab X2D.
+- **Result:** Watertight, `0.0%` overhangs, `0.000 mm³` interference with both seated card/text and phantom `R = 250 mm` container cylinder; staged in `<library>/prints/filament_labels/`; **printed & verified good** on the Bambu Lab X2D.
 ### v1 — 2026-12-22 — designed
 - **Why:** Needed custom-labeled slide-in cards (`PLA`, `PLA Metal`, `PLA Matte`, `PETG`, `PETG Matte`, plus blank) matching an existing beveled filament container label holder.
 - **Changed:** Reconstructed both the reference holder frame (`58.0 × 4.2 × 18.0 mm`, `0.8 mm` top lead-in chamfer, `R=3.0` outer / `R=0.4` slot fillets) and blank card (`52.57 × 16.0 × 2.70 mm`, `R=0.25` bottom / `R=2.0` top edge fillets, `45°` dovetail flanks, `42.62 × 12.40 × 0.60 mm` front recess with uniform `1.80 mm` rim) 1:1 in `models/lib/filament_labels.py`. Added raised flush lettering (`Z = 2.10 → 2.70 mm`) as a separate color body using matplotlib's bundled `DejaVuSans-Bold.ttf` (`8.5 mm` for `PLA`/`PETG`, `6.0 mm` for 2-word labels). Created the holder script, 6 individual card scripts, and 1 combined 2×3 plate script.
-- **Result:** All 8 models verified watertight and digitally fit-checked (`0.256 mm` perpendicular dovetail flank clearance, `0.000 mm³` overlap between holder, card base, and lettering); staged in `S:\prints\filament_labels\`.
+- **Result:** All 8 models verified watertight and digitally fit-checked (`0.256 mm` perpendicular dovetail flank clearance, `0.000 mm³` overlap between holder, card base, and lettering); staged in `<library>/prints/filament_labels/`.
 
 ## Decisions
 - **2-body `Compound` (`card_base` + `label_text` sitting on `Z = 2.10 mm`)** over debossed or fused single-body text: supports zero-waste X2D dual-nozzle 2-color text, layer-height swap at `Z = 2.10 mm` (rim + text), and single-color embossed relief from the exact same `.step`/`.3mf` file.

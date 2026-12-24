@@ -3,7 +3,7 @@
 A web app on the Unraid server, reached over Tailscale. It builds every model in this repo and shows it in a browser 3D viewer with its print checks and downloads, grouped by the projects in `MODELS.md`. It also has a library tab for the `studio` share. Reference: [studio/README.md](../../studio/README.md)
 
 ## Start here
-**As of 2026-12-21:** milestone 1 is **deployed on Unraid** from the Unraid template, with image `ghcr.io/dan-kirberger/studio`, which is publicly pullable. It's reachable at `https://studio.<tailnet>.ts.net` through Tailscale Serve, which passes the caller's tailnet identity, and on the LAN at port `8790`. The first build on Unraid built all 42 models with 0 failures in about 70 s. The library is mounted from `/mnt/user/studio`, which is the same share as `S:\` on the Windows PC.
+**As of 2026-12-21:** milestone 1 is **deployed on Unraid** from the Unraid template, with image `ghcr.io/dan-kirberger/studio`, which is publicly pullable. It's reachable at `https://studio.<tailnet>.ts.net` through Tailscale Serve, which passes the caller's tailnet identity, and on the LAN at port `8790`. The first build on Unraid built all 42 models with 0 failures in about 70 s. The library is mounted from `/mnt/user/studio` to `/library`.
 
 **Next steps, in order**
 1. Setup is finished (key expiry off, permissions and git polling verified on 2026-12-20). Electronics/cable layers (v2), assembly playback + drag-to-fit (v3, #24), the Filaments inventory tab (#42), Live Printer Status & AMS Inventory (v3.3, #46), the filament color wall with nozzle pairings (v3.4, #47), filament finishes (v3.5), nozzle-aware AMS pairings (v3.6, #53), the compact color wall with loaded spools (v3.7), Draft Previews for unmerged models (v3.8, #56), and the Streamable HTTP MCP endpoint (`/mcp`, v3.9, #57) are implemented locally. Deploying them to Unraid needs the image update (*Check for Updates → apply update*) plus reinstalling the template if you want the new `STUDIO_PRINTER_*` fields pre-populated; the first build after it takes about 4–5 min because every bundle rebuilds and the LLM Deck re-simulates.
@@ -12,7 +12,7 @@ A web app on the Unraid server, reached over Tailscale. It builds every model in
 4. Milestone 4, workhorse GPU tasks: [#26](https://github.com/dan-kirberger/3d-printing/issues/26).
 5. Project pages with issues, handoff doc and share photos: [#27](https://github.com/dan-kirberger/3d-printing/issues/27).
 
-All studio follow-ups are GitHub issues labelled `studio`; the issue holds the detail, this list holds the order. Private setup details (server name, addresses, SMB user, update steps) are in `S:\projects\studio\NOTES.md`.
+All studio follow-ups are GitHub issues labelled `studio`; the issue holds the detail, this list holds the order. Private setup details (server name, addresses, SMB user, update steps) live in `<library>/projects/studio/NOTES.md`.
 
 **What works today**
 - Exporter, API, UI, library uploads (to a scratch folder): **checked locally**, plus `tests/test_studio.py` and Playwright browser E2E tests in `tests/test_studio_e2e.py`
@@ -114,7 +114,7 @@ docker build -f studio/Dockerfile -t studio:dev .
 
 ## Decisions
 - App lives in this repo, not a generic standalone app: it's only for the owner's hobby, so no plugin or manifest layer.
-- The `studio` share (`S:\` here, `/mnt/user/studio` on Unraid) is the home for project notes, photos, measurements and private files going forward, one folder per project under `projects/`. Code and the public handoff docs stay in git; the upload API writes plain files into the share, never into a hidden store.
+- The Studio library (`/mnt/user/studio` on Unraid, mounted at `/library`) is the home for project notes, photos, measurements, mockups, renders, and private files going forward, one folder per project under `projects/`. Code and the public handoff docs stay in git; the upload API writes plain files into the library, never into a hidden store.
 - Models build from a managed git clone in `/data/repo` that the app pulls, so model commits don't need a new image.
 - Exporter tessellates like `inspect_part` (0.05 mm / 0.1 rad) and reuses `analyze_mesh` / `evaluate_metrics`, so the numbers in the app match what agents see. Assemblies skip overhang and bed-contact warnings, which only make sense for single printed parts.
 - three.js from jsdelivr with no front-end build step, like workhorse's status page.

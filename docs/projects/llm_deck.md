@@ -2,10 +2,10 @@
 
 USB-C desk console for an LLM coding app: OLED session counter, two alarm domes ("Needs You" and "Done"), and a push/twist knob. Reference: [docs/llm_deck.md](../llm_deck.md) (hardware, wiring, USB protocol, assembly steps).
 
-> **Note from the author:** this is the generic version. Personalizations (the specific app it connects to, logo, images) live in my private "shared" project, at `D:\t3\shared\` on the Windows machine (also shared with the MacBook as the `t3` folder). Read them there, and keep those names and images out of this repo, including commits, issues, and PRs.
+> **Note from the author:** this is the generic version. Personalizations (the specific app it connects to, logo, images) live outside this public repo in the private project folder (see `<library>/projects/llm_deck/` or your personal agent config). Read them there, and keep those names and images out of this repo, including commits, issues, and PRs.
 
 ## Start here
-**As of 2026-12-17 (evening):** the deck is assembled with the strip in place and printed domes in an opaque filament (the user is printing new domes). Firmware v0.2.1 (protocol v2) is flashed and was driven by `mock_host.py` on the MacBook. Knob press and twist are coded but **not yet confirmed on hardware** (no one pressed the knob during the test).
+**As of 2026-12-17 (evening):** the deck is assembled with the strip in place and printed domes in an opaque filament (the user is printing new domes). Firmware v0.2.1 (protocol v2) is flashed and was driven by `mock_host.py` on macOS. Knob press and twist are coded but **not yet confirmed on hardware** (no one pressed the knob during the test).
 
 **Next steps, in order**
 1. Run `uv run firmware/llm_deck/mock_host.py`, press and twist the knob, and confirm `open_needs_you` / `page` / `mute` events arrive. Check twist direction and whether one detent moves one page. [#28](https://github.com/dan-kirberger/3d-printing/issues/28)
@@ -30,7 +30,7 @@ USB-C desk console for an LLM coding app: OLED session counter, two alarm domes 
 | Firmware, host client, dummy host, screen preview | `firmware/llm_deck/` (`code.py`, `deck_client.py`, `mock_host.py`, `preview_oled.py`) |
 | v1/v2 simulator regression models | `tests/fixtures/llm_deck.py` |
 | Print files and settings | `exports/to_print/llm_deck_v3_2/` (git-ignored) |
-| Private images, old renders | Outside the repo, in `D:\t3\shared\` (the `t3` share on the MacBook) |
+| Private images, old renders | Outside the repo, in `<library>/projects/llm_deck/` (or legacy private folder per personal agent config) |
 
 ```bash
 uv run python tools/fetch_cad_part.py --all        # once per machine, before simulating
