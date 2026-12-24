@@ -1,10 +1,11 @@
-"""Filament Container Label Cards — Complete 6-Card Set (2-Color X2D Plate).
+"""Filament Container Label Cards — Complete 7-Card Set (2-Color X2D Plate).
 
-Contains all six slide-in filament container label cards arranged in a compact
-2x3 plate (`111.1 x 60.0 x 2.7 mm`, ~14 g total, 0% supports):
+Contains all seven slide-in filament container label cards arranged in a compact
+2x4 plate (`111.1 x 82.0 x 2.7 mm`, ~10 g total, 0% supports):
   - `PLA`
   - `PLA Metal`
   - `PLA Matte`
+  - `PLA Wood`
   - `PETG`
   - `PETG Matte`
   - Blank (matches original card pocket for marker or 12 mm label tape)
