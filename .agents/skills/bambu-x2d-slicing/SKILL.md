@@ -31,12 +31,25 @@ uv run python tools/bambu_studio.py slice exports/<name>.3mf --arrange --orient 
 - **Template `.3mf` Packaging (`<library>/templates/`)**: Reuse an empty Bambu Studio template `.3mf` from `<library>/templates/` (keeping its `Metadata/project_settings.config` with the full X2D machine, AMS/AMS HT filament slots, and process presets) and inject part meshes (`3D/Objects/object_*.model` + `3D/_rels/3dmodel.model.rels` relationships), plate transforms (`3D/3dmodel.model`), and `Metadata/model_settings.config` entries. This enables:
   - **Pre-assigned multi-color / multi-body filaments**: set `<metadata key="extruder" value="1"/>` / `value="2"` per `<part subtype="normal_part">` in `Metadata/model_settings.config` so multi-color prints open in Bambu Studio with every body already mapped to the right filament (no manual object-editor clicks).
   - **Native slicer modifiers**: inject `<part subtype="negative_part">` (e.g., underside weight channels) and `<part subtype="support_blocker">` volumes that remain editable in Bambu Studio's Objects list.
-  - **Pre-handoff headless verification**: run `bambu-studio --slice 1 --export-3mf` to confirm `0` warnings, exact print time/weight, and verify G-code layers/supports before staging in `<library>/prints/<project>/`.
+- **Pre-handoff headless verification & pre-flight lint**: run `uv run python tools/check_3mf.py <file>.3mf --slice` (see the `preflight-3mf-check` skill) — or `bambu-studio --slice 1 --export-3mf` — to confirm `0` errors, audit support spires / floating on-model tree trunks / `negative_part` cavities, and summarize the verdict cleanly before staging in `<library>/prints/<project>/`.
 
-## 4. Bambu Lab X2D Slicing Tips to Share with the User
+## 4. Pre-Flight `.3mf` & G-Code Sanity Check (`tools/check_3mf.py`)
+Before handing off any packaged `.3mf`, MakerWorld `.3mf`, or sliced `.gcode` / `.gcode.3mf`, run:
+```powershell
+# Fast static check (< 1s) — also audits embedded G-code automatically if already sliced
+uv run python tools/check_3mf.py path/to/project.3mf
+
+# Slice via Bambu Studio CLI first, then run static + G-code support-stability & cavity checks
+uv run python tools/check_3mf.py path/to/project.3mf --slice
+```
+Follow the `preflight-3mf-check` skill to summarize the verdict and any findings/fixes in a short, scannable scorecard for the user.
+
+## 5. Bambu Lab X2D Slicing Tips to Share with the User
 - **Dual-Nozzle Support Interface**: When a part has overhangs, assign a dedicated support-interface filament to Nozzle 2 (e.g., PETG interface for PLA prints, PLA interface for PETG prints, or Bambu Support for PLA/PETG). The auxiliary nozzle is Bowden-fed and can't print TPU. Always verify all three multi-material interface settings explicitly — picking an interface filament alone can leave single-material defaults behind:
   - `Top Z distance = 0 mm` (leaving `0.16 mm` prints PLA in mid-air over non-stick PETG)
   - `Top interface layers = 3` and `Top interface spacing = 0 mm` (solid shelf)
+  - **PETG interface = flat overhangs (`> 85°`); same-material = curved organic undersides (`25°–75°`)**: Non-stick PETG / multi-material support interfaces shine on flat horizontal overhangs (`> 85°`), where the first solid bridge layer lays straight across the shelf. On curved/sloped organic undersides (`25°–75°`), curved perimeters have nothing to tack onto and tend to bowstring/pull off non-stick PETG — use **same-material breakaway supports (`Top Z = 0.20 mm`, `support_interface_filament = 0`)** instead.
+  - **Tall isolated overhangs (`Normal (Grid)` + `support_expansion`)**: Under small high overhangs, `Normal (Snug)` often generates skinny toothpick spires (`> 10:1` from the build plate or `> 6:1` on top of a model deck) that topple mid-print. Switch to **`Normal (Grid)` + `support_expansion`** (or wider braced tree trunks) so columns stay wide and tip-resistant.
   - **Tree vs. Normal on flat visible model decks (`On build plate only = OFF`)**: Bambu Studio does **not** generate PETG bottom support interface layers under `Tree` supports — only under `Normal` supports (`Snug`/`Grid`). On top of a flat visible base, `Tree` with `Bottom Z = 0.16 mm` creates narrow un-brimmed trunks hovering over an air gap (easily knocked over by the nozzle, especially in PLA Wood), while `Tree` with `Bottom Z = 0 mm` welds PLA directly to the visible deck. Use **`Normal (auto)` + `Style: Snug` + `Bottom Z distance = 0 mm` + `Bottom interface layers = 2`** for wide, tip-proof blocks that peel cleanly off both top overhangs and the flat deck below (or enable `On build plate only` when tree branches can reach cleanly at `<= 50°`).
 - **X2D Dual-Nozzle Speed Arrays**: Bambu Studio's Speed tab stores separate arrays for the Left Extruder (Direct Drive, index `0`) and Right Extruder (Bowden, index `3`). Changing `Support` speed while the Right extruder is selected leaves the Left extruder (which prints the primary support trunks) at `150 mm/s`. For tall supports or PLA Wood, lower `Support` speed to **`80–100 mm/s`** on **both** extruders (and `Support interface` to `60 mm/s`).
 - **Weighted Bases Without Heavy Infill or Mid-Print Pauses**: For bookends or heavy stands, adding adhesive steel wheel weights into recessed underside parallel channels (`~19–22 mm` wide with `~3 mm` divider ribs so ceilings bridge cleanly support-free, plus a `support_blocker` over the channels) lets you drop back to `2` walls / `10–12%` gyroid — cutting print time and filament nearly in half while delivering a much heavier, lower center of gravity.
