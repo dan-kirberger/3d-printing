@@ -21,8 +21,9 @@ Whenever handing off a part or multi-part batch ready for the Bambu Lab X2D:
    - Required vs. optional parts and estimated filament weight
    - Recommended settings (material, layer height, wall loops, infill, supports ON/OFF)
    - Brief assembly / hardware notes (e.g., rubber bumper pad size, clip/key orientation)
-4. Verify the folder contents and include clickable links to the folder, `.step` files, and `PRINT_NOTES.txt` in your handoff message.
-5. For unmerged work, also upload a live 3D draft preview to Studio with `uv run python tools/studio_preview.py models/<name>.py --url <studio-url>` (or with `STUDIO_URL` set; `<studio-url>` comes from personal agent config or `<library>/projects/studio/NOTES.md`).
+4. If staging any `.3mf` files (packaged from `<library>/templates/` or saved from Bambu Studio), run the pre-flight check (`uv run python tools/check_3mf.py <file>.3mf`, with `--slice` for supported/multi-material/negative-part prints) per the `preflight-3mf-check` skill and include its short summary scorecard in your handoff message.
+5. Verify the folder contents and include clickable links to the folder, `.step` / `.3mf` files, and `PRINT_NOTES.txt` in your handoff message.
+6. For unmerged work, also upload a live 3D draft preview to Studio with `uv run python tools/studio_preview.py models/<name>.py --url <studio-url>` (or with `STUDIO_URL` set; `<studio-url>` comes from personal agent config or `<library>/projects/studio/NOTES.md`).
 
 ---
 
